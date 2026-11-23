@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Room;
+use App\Models\RoomApplication;
 use App\Models\RoomImage;
 use App\Models\Tenancy;
 use App\Models\User;
@@ -55,6 +56,7 @@ class RoomPriceTypeTest extends TestCase
 
     private function assign(User $landlord, Room $room, User $tenant)
     {
+        RoomApplication::firstOrCreate(['user_id' => $tenant->user_id, 'room_id' => $room->room_id], ['status' => 'Verified', 'applied_at' => now()]);
         return $this->actingAs($landlord)->post('/landlord/tenants/assign', [
             'room_id' => $room->room_id, 'user_id' => $tenant->user_id, 'start_date' => '2026-12-01', 'end_date' => '2027-06-01',
         ]);
@@ -124,11 +126,11 @@ class RoomPriceTypeTest extends TestCase
         $this->room($landlord, 3500, 2, 'whole_room');
 
         $this->actingAs($landlord)->get('/landlord/dashboard')->assertOk()
-            ->assertSee('Per person (each tenant pays this)')
-            ->assertSee('For the whole room (split between tenants)')
+            ->assertSee('Per person<small>Each tenant pays this</small>', false)
+            ->assertSee('For the whole room<small>Split between tenants</small>', false)
             ->assertSee('name="price_type"', false)
             ->assertSee('data-price-type="whole_room"', false)
-            ->assertSee('₱3,500 / room')
+            ->assertSee('₱3,500 <span>/ room</span>', false)
             ->assertSee('about ₱1,750 per person when full (2)');
     }
 

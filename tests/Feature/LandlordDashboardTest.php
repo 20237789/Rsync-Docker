@@ -64,7 +64,7 @@ class LandlordDashboardTest extends TestCase
     {
         $this->get('/landlord/dashboard')->assertRedirect(route('login'));
         $this->actingAs($this->user('t@gmail.com', 'tenant'))->get('/landlord/dashboard')->assertRedirect(route('login'));
-        $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/landlord/dashboard')->assertOk()->assertSee('Room Management');
+        $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/landlord/dashboard')->assertOk()->assertSee('<h1>My rooms</h1>', false);
     }
 
     public function test_shows_only_my_rooms_with_photos_occupancy_and_tenants(): void
@@ -80,11 +80,10 @@ class LandlordDashboardTest extends TestCase
         $this->actingAs($me)->get('/landlord/dashboard')
             ->assertSee('My Room')
             ->assertDontSee('Their Room')
-            ->assertSee(asset('images/a.jpg'), false)
-            ->assertSee('title="Cover"', false)
-            ->assertSee('<span>1/2</span>', false)
-            ->assertSee('Kobe <span style="opacity:.55">(2026-05-01–2026-06-01)</span>', false)
-            ->assertSee('<option value="' . $tenant->user_id . '">Kobe</option>', false);
+            ->assertSee(asset('images/a.jpg'), false)   // the cover photo on the card
+            ->assertSee('1 of 2')
+            ->assertSee('<strong>Kobe</strong><span>May 1 – Jun 1, 2026</span>', false)
+            ->assertSee("data-people='[]'", false);   // Kobe never applied, so Add tenant doesn't offer him
     }
 
     public function test_edit_button_carries_room_details_safely(): void
@@ -116,7 +115,7 @@ class LandlordDashboardTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{13}_cover_photo\.jpg$/', $images[0]->filename);
         $this->assertFileExists($this->publicDir . '/images/' . $images[0]->filename);
 
-        $this->get('/landlord/dashboard')->assertSee('Room added successfully.')->assertSee('2 image(s) stored successfully.');
+        $this->get('/landlord/dashboard')->assertSee('Room added successfully. 2 photos saved.');   // one line
         $this->get('/landlord/dashboard')->assertDontSee('Room added successfully.');
     }
 
@@ -125,7 +124,7 @@ class LandlordDashboardTest extends TestCase
         $me = $this->user('me@gmail.com', 'landlord');
 
         $this->actingAs($me)->post('/landlord/rooms', $this->roomForm(['images' => [UploadedFile::fake()->create('evil.php', 1, 'text/x-php')]]));
-        $this->get('/landlord/dashboard')->assertSee('<div class="toast err">Only picture files can be uploaded.</div>', false);
+        $this->get('/landlord/dashboard')->assertSee('<div class="flash err" role="alert" data-flash>', false)->assertSee('<p>Only picture files can be uploaded.</p>', false);
 
         $this->post('/landlord/rooms', $this->roomForm(['room_name' => '']));
         $this->post('/landlord/rooms', $this->roomForm(['price' => '-5']));
@@ -138,7 +137,7 @@ class LandlordDashboardTest extends TestCase
         $me = $this->user('me@gmail.com', 'landlord');
 
         $this->actingAs($me)->post('/landlord/rooms', $this->roomForm(['max_occupants' => '0']));
-        $this->get('/landlord/dashboard')->assertSee('toast err', false);   // 0 is refused by the form check
+        $this->get('/landlord/dashboard')->assertSee('flash err', false);   // 0 is refused by the form check
 
         $nine = array_map(fn ($i) => UploadedFile::fake()->image("p$i.jpg"), range(1, 9));
         $this->post('/landlord/rooms', $this->roomForm(['images' => $nine]));
@@ -160,7 +159,7 @@ class LandlordDashboardTest extends TestCase
         $this->assertSame('Renamed', $room->room_name);
         $this->assertSame(5, $room->max_occupants);
         $this->assertSame([0, 1], $room->images()->pluck('sort_order')->all());
-        $this->get('/landlord/dashboard')->assertSee('Room updated.')->assertSee('1 new image(s) added.');
+        $this->get('/landlord/dashboard')->assertSee('Room updated. 1 photo saved.');
     }
 
     public function test_cannot_edit_or_delete_someone_elses_room(): void
@@ -226,6 +225,7 @@ class LandlordDashboardTest extends TestCase
         $me = $this->user('me@gmail.com', 'landlord');
         $kobe = $this->user('kobe@gmail.com', 'tenant');
         $room = $this->room($me, 'Room 201', 1);
+        RoomApplication::firstOrCreate(['user_id' => $kobe->user_id, 'room_id' => $room->room_id], ['status' => 'Verified', 'applied_at' => now()]);
         $assign = fn (array $o = []) => $this->actingAs($me)->post('/landlord/tenants/assign', array_merge([
             'room_id' => $room->room_id, 'user_id' => $kobe->user_id, 'start_date' => '2026-05-01', 'end_date' => '2026-06-01',
         ], $o));
@@ -247,7 +247,9 @@ class LandlordDashboardTest extends TestCase
         $me = $this->user('me@gmail.com', 'landlord');
         $room = $this->room($me, 'Room 201', 2);
 
-        $this->actingAs($me)->post('/landlord/tenants/assign', ['room_id' => $room->room_id, 'user_id' => $this->user('kobe@gmail.com', 'tenant')->user_id, 'start_date' => '2026-05-01', 'end_date' => '2026-06-01'])
+        $kobe = $this->user('kobe@gmail.com', 'tenant');
+        RoomApplication::firstOrCreate(['user_id' => $kobe->user_id, 'room_id' => $room->room_id], ['status' => 'Verified', 'applied_at' => now()]);
+        $this->actingAs($me)->post('/landlord/tenants/assign', ['room_id' => $room->room_id, 'user_id' => $kobe->user_id, 'start_date' => '2026-05-01', 'end_date' => '2026-06-01'])
             ->assertExactJson(['status' => 'success']);
         $this->assertSame('Available', $room->fresh()->status);
     }
@@ -300,7 +302,7 @@ class LandlordDashboardTest extends TestCase
 
         $this->actingAs($me)->post('/landlord/rooms/applicants', ['room_id' => $room->room_id])
             ->assertJsonPath('0.name', 'Kyrie')                       // newest first
-            ->assertJsonPath('0.email', 'kyrie@gmail.com')
+            ->assertJsonMissingPath('0.email')                       // the room window shows names only
             ->assertJsonPath('0.applied_at', '2026-05-02 10:00:00')
             ->assertJsonPath('1.application_id', $a1->application_id);
 

@@ -1,28 +1,18 @@
-@extends('layouts.public', ['css' => 'resources/css/maintenance.css'])
+@extends('layouts.public', ['css' => 'resources/css/maintenance.css', 'js' => 'resources/js/public-nav.js'])
 
-@section('title', 'Maintenance · RSYNC')
+@section('title', 'Repairs · RSYNC')
 
 @section('fonts')
-@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500'])
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 @section('content')
-<nav>
-    <span>RS<em>Y</em>NC</span>
-    <div class="nav-actions">
-        <a href="{{ route('landlord.dashboard') }}">Dashboard</a>
-        <a href="{{ route('account') }}">Account</a>
-        <a href="{{ route('landlord.applicants') }}">Applicants</a>
-        <a href="{{ route('landlord.tenants') }}">Tenants</a>
-        <a href="{{ route('landlord.contract') }}">Contract</a>
-        <a href="{{ route('logout') }}">Logout</a>
-    </div>
-</nav>
+@include('partials.public-nav', ['skipTo' => 'main'])
 @include('partials.verify-banner')
-<div class="wrap">
+<main id="main" class="wrap" tabindex="-1">
     <div class="top-bar">
-        <h1>Maintenance Requests</h1>
-        <p style="font-size:14px;color:var(--ink3);max-width:560px;">Requests from tenants in your rooms. Move each one along (Pending → In Progress → Completed) and leave a short reply the tenant sees on their dashboard.</p>
+        <h1>Repairs</h1>
+        <p style="font-size:15px;color:var(--ink3);max-width:560px;">Requests from tenants in your rooms. Move each one along (Pending → In Progress → Completed) and leave a short reply the tenant sees on their dashboard.</p>
     </div>
 
     @if ($msg)<div class="toast {{ $isErr ? 'err' : '' }}">{{ $msg }}</div>@endif
@@ -107,7 +97,7 @@
             @endif
         </div>
     </div>
-</div>
+</main>
 <footer>
     <div class="foot-logo">RS<em>Y</em>NC</div>
     <p>© 2026 RSYNC. All rights reserved.</p>

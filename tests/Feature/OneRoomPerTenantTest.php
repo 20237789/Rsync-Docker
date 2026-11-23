@@ -87,6 +87,7 @@ class OneRoomPerTenantTest extends TestCase
         $tenant = $this->user('t@gmail.com');
         $this->rent($tenant, $this->room('Room 101'));
         $mine = $this->room('Room 305', $landlord);
+        RoomApplication::firstOrCreate(['user_id' => $tenant->user_id, 'room_id' => $mine->room_id], ['status' => 'Verified', 'applied_at' => now()]);
 
         $this->actingAs($landlord)->post('/landlord/tenants/assign', [
             'room_id' => $mine->room_id, 'user_id' => $tenant->user_id, 'start_date' => '2026-06-01', 'end_date' => '2026-12-01',
@@ -101,6 +102,7 @@ class OneRoomPerTenantTest extends TestCase
         $tenant = $this->user('t@gmail.com');
         $this->rent($tenant, $this->room('Room 101'), 'Left');
         $mine = $this->room('Room 305', $landlord);
+        RoomApplication::firstOrCreate(['user_id' => $tenant->user_id, 'room_id' => $mine->room_id], ['status' => 'Verified', 'applied_at' => now()]);
 
         $this->actingAs($landlord)->post('/landlord/tenants/assign', [
             'room_id' => $mine->room_id, 'user_id' => $tenant->user_id, 'start_date' => '2026-06-01', 'end_date' => '2026-12-01',

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Room;
+use App\Models\RoomApplication;
 use App\Models\Tenancy;
 use App\Models\User;
 use App\Notifications\ContractNotice;
@@ -39,6 +40,7 @@ class ContractNotificationsTest extends TestCase
 
     private function assign(User $landlord, Room $room, User $tenant)
     {
+        RoomApplication::firstOrCreate(['user_id' => $tenant->user_id, 'room_id' => $room->room_id], ['status' => 'Verified', 'applied_at' => now()]);
         return $this->actingAs($landlord)->post('/landlord/tenants/assign', [
             'room_id' => $room->room_id, 'user_id' => $tenant->user_id, 'start_date' => '2026-12-01', 'end_date' => '2027-06-01',
         ]);

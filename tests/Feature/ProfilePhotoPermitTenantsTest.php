@@ -213,13 +213,13 @@ class ProfilePhotoPermitTenantsTest extends TestCase
     public function test_dashboard_nav_has_account_then_tenants(): void
     {
         $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/landlord/dashboard')
-            ->assertSeeInOrder(['Account', 'Tenants', 'Maintenance', 'Logout']);
+            ->assertSeeInOrder(['Tenants', 'Repairs', 'Rental contract', 'Account', 'Log out']);   // the shared top bar
     }
 
     public function test_sublessor_uses_the_landlord_dashboard(): void
     {
         $sub = $this->user('s@gmail.com', 'sublessor');
 
-        $this->actingAs($sub)->get('/landlord/dashboard')->assertOk()->assertSee('Room Management');
+        $this->actingAs($sub)->get('/landlord/dashboard')->assertOk()->assertSee('<h1>My rooms</h1>', false);
     }
 }

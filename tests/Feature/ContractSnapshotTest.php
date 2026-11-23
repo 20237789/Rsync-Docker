@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ContractTemplate;
 use App\Models\Room;
+use App\Models\RoomApplication;
 use App\Models\Tenancy;
 use App\Models\User;
 use App\Support\ContractDefaults;
@@ -42,6 +43,7 @@ class ContractSnapshotTest extends TestCase
 
     private function assign(User $landlord, User $tenant, Room $room)
     {
+        RoomApplication::firstOrCreate(['user_id' => $tenant->user_id, 'room_id' => $room->room_id], ['status' => 'Verified', 'applied_at' => now()]);
         return $this->actingAs($landlord)->post('/landlord/tenants/assign', [
             'room_id' => $room->room_id, 'user_id' => $tenant->user_id, 'start_date' => '2026-06-01', 'end_date' => '2026-12-01',
         ]);

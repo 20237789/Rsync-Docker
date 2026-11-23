@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Room;
+use App\Models\RoomApplication;
 use App\Models\RoomImage;
 use App\Models\Tenancy;
 use App\Models\User;
@@ -33,11 +34,12 @@ class LandlordController extends Controller
         $rooms = Room::withListingInfo()
             ->where('owner_id', $landlord->user_id)
             ->with(['images' => fn ($q) => $q->orderBy('image_id')])
+            ->withCount(['applications as waiting_count' => fn ($q) => $q->where('status', 'Pending')])   // "2 waiting" on each card
             ->orderByDesc('created_at')
             ->orderByDesc('room_id')
             ->get();
 
-        // Active tenants per room, for the "Tenants" column.
+        // Active tenants per room, for "Living here" on each card.
         $tenantMap = Tenancy::with('user:user_id,name')
             ->whereIn('room_id', $rooms->pluck('room_id'))
             ->where('status', 'Active')
@@ -45,8 +47,16 @@ class LandlordController extends Controller
             ->get()
             ->groupBy('room_id');
 
-        // Everyone with the tenant role, for the "Assign Tenant" list (same as before).
-        $tenantUsers = User::where('role', 'tenant')->orderBy('user_id')->get(['user_id', 'name']);
+        // "Add tenant" only offers people who applied to that room and were verified,
+        // so a landlord never sees the names of every tenant account on the site.
+        $tenantUsers = RoomApplication::with('user:user_id,name')
+            ->whereIn('room_id', $rooms->pluck('room_id'))
+            ->where('status', 'Verified')
+            ->orderBy('application_id')
+            ->get()
+            ->filter(fn (RoomApplication $a) => $a->user !== null)
+            ->map(fn (RoomApplication $a) => ['room' => $a->room_id, 'id' => $a->user_id, 'name' => $a->user->name])
+            ->values();
 
         $msg = $request->session()->pull('msg');
         $isErr = $msg && str_starts_with($msg, 'err:');
@@ -66,11 +76,11 @@ class LandlordController extends Controller
     {
         // A new room always needs a written address.
         if ($error = $this->validateRoom($request, true)) {
-            return $this->back('err:' . $error);
+            return $this->formBack($request, 'add', $error);
         }
         // New rule: a room needs at least one photo (the cover).
         if (count(array_filter((array) $request->file('images', []))) === 0) {
-            return $this->back('err:Please add at least one photo of the room.');
+            return $this->formBack($request, 'add', ['images', 'Please add at least one photo of the room.']);
         }
 
         $room = Room::create([
@@ -109,7 +119,7 @@ class LandlordController extends Controller
         // Rooms added before addresses existed may be saved without one (the window asks for it);
         // a room that already has an address can't have it removed.
         if ($error = $this->validateRoom($request, filled($room->address))) {
-            return $this->back('err:' . $error);
+            return $this->formBack($request, 'edit', $error);
         }
 
         $room->update([
@@ -143,7 +153,13 @@ class LandlordController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Unauthorized']);
         }
 
-        $room->delete();   // its photos, tenants and applications are removed by the database (ON DELETE CASCADE)
+        $files = $room->images()->pluck('filename');
+        $room->delete();   // its photo rows, tenants and applications are removed by the database (ON DELETE CASCADE)
+
+        // Remove the photo files too, so they can no longer be opened by their web address.
+        foreach ($files as $file) {
+            RoomPhotos::delete($file);   // fine if the file is already gone
+        }
 
         return response()->json(['status' => 'deleted']);
     }
@@ -199,8 +215,8 @@ class LandlordController extends Controller
         return Room::whereKey((int) $roomId)->where('owner_id', $request->user()->user_id)->first();
     }
 
-    /** Server-side checks for the Add / Edit form. Returns the first problem, or null. */
-    private function validateRoom(Request $request, bool $addressRequired): ?string
+    /** Server-side checks for the Add / Edit form. Returns the first problem as [field, message], or null. */
+    private function validateRoom(Request $request, bool $addressRequired): ?array
     {
         $v = Validator::make($request->all(), [
             'room_name' => ['required', 'string', 'max:100'],
@@ -230,7 +246,12 @@ class LandlordController extends Controller
             'images.*.max' => 'Each picture must be 5 MB or smaller.',
         ]);
 
-        return $v->fails() ? $v->errors()->first() : null;
+        if (! $v->fails()) {
+            return null;
+        }
+        $field = array_key_first($v->errors()->messages());
+
+        return [$field, $v->errors()->first($field)];
     }
 
     /**
@@ -283,6 +304,23 @@ class LandlordController extends Controller
     private function coordinate(Request $request, string $key): ?float
     {
         return $request->filled($key) ? round((float) $request->input($key), 7) : null;
+    }
+
+    /**
+     * The Add / Edit window was sent back: the message as before, plus the typed values (old input, photos can't be
+     * kept by browsers) and the field with the problem, so the page reopens the window on the right step.
+     * $form = 'add' or 'edit'; $error = [field, message].
+     */
+    private function formBack(Request $request, string $form, array $error): RedirectResponse
+    {
+        [$field, $message] = $error;
+
+        return $this->back('err:' . $message)
+            ->withInput($request->except('images', '_token'))
+            ->withErrors([$field => $message])
+            // Also as a plain list: sessions are stored as JSON here (config/session.php), which drops the error bag object.
+            ->with('room_form', $form)
+            ->with('room_error', ['field' => $field, 'message' => $message]);
     }
 
     private function back(string $msg): RedirectResponse

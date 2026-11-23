@@ -76,7 +76,7 @@ class ApplicantAssignTest extends TestCase
         $this->assertNull($apps['Pending']['reason']);
         $this->assertFalse($apps['Rejected']['can_assign']);
         // Old fields are still there.
-        $this->assertSame(['application_id', 'user_id', 'status', 'applied_at', 'name', 'email', 'can_assign', 'reason'], array_keys($apps['Free']));
+        $this->assertSame(['application_id', 'user_id', 'status', 'applied_at', 'name', 'can_assign', 'reason'], array_keys($apps['Free']));
     }
 
     public function test_full_room_cannot_assign(): void
@@ -123,6 +123,6 @@ class ApplicantAssignTest extends TestCase
 
         $this->assertStringContainsString('Assign to room', $js);
         $this->assertStringContainsString('esc(app.reason', $js);
-        $this->assertStringContainsString('window.openAssign = function (rid, userId)', $js);
+        $this->assertStringContainsString('window.openAssign = function (roomId, roomName, userId)', $js);
     }
 }

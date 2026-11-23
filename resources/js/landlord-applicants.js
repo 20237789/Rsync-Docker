@@ -1,5 +1,6 @@
 // RSYNC landlord Applicants page: Verify / Reject / Assign to room for every room at once.
 // Uses the same addresses (data-url-* on <body>) and the same answers as the Applicants window on the dashboard.
+import './public-nav.js';   // the top bar: account menu and phone Menu
 const page = document.body.dataset;
 
 function post(url, body) {

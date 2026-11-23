@@ -16,6 +16,10 @@
 .pn-logo{font-family:'Syne',sans-serif;font-size:21px;font-weight:800;letter-spacing:3px;min-height:44px;display:flex;align-items:center;flex:none;}
 .pn-logo span{color:var(--pn-amber);}
 
+/* "Skip to ..." link: hidden until it gets keyboard focus (first Tab stop on pages that pass $skipTo) */
+.pn-skip{position:absolute;left:12px;top:-200px;z-index:520;min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:10px;background:#0a0a0f;color:#fff;font:700 16px 'DM Sans',system-ui,sans-serif;text-decoration:none;}
+.pn-skip:focus{top:12px;outline:3px solid #1d4ed8;outline-offset:2px;}
+
 /* Desktop tabs */
 .pn-tabs-top{display:flex;align-items:center;gap:2px;margin-left:24px;}
 .pn-tl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:96px;height:64px;padding:0 10px;border-radius:12px;font-size:16px;font-weight:500;color:var(--pn-ink2);position:relative;white-space:nowrap;}
@@ -85,7 +89,7 @@
     .pn-row{height:64px;padding:0 16px;}
     .pn-tabs-top,.pn-acct,.pn-desk{display:none;}
     .pn-tabs{display:grid;}
-    .pn-phone-ava{display:flex;align-items:center;min-height:44px;}
+    .pn-phone-ava{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;border-radius:50%;}
     body:has(.pn-tabs){padding-bottom:calc(68px + env(safe-area-inset-bottom));}
 }
 @media (prefers-reduced-motion:reduce){.pn *{transition:none !important;}}

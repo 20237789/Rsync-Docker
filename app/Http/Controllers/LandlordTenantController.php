@@ -55,6 +55,15 @@ class LandlordTenantController extends Controller
             return $this->error('Tenant not found');
         }
 
+        // Only people who applied to this room and were verified can be added to it.
+        $applied = RoomApplication::where('room_id', $room->room_id)
+            ->where('user_id', $tenant->user_id)
+            ->where('status', 'Verified')
+            ->exists();
+        if (! $applied) {
+            return $this->error('Only people who applied to this room and were verified can be added.');
+        }
+
         $start = (string) $request->input('start_date', '');
         $end = (string) $request->input('end_date', '');
 
@@ -168,7 +177,7 @@ class LandlordTenantController extends Controller
             return response()->json([]);
         }
 
-        $apps = RoomApplication::with('user:user_id,name,email')
+        $apps = RoomApplication::with('user:user_id,name')
             ->where('room_id', $room->room_id)
             ->orderByDesc('applied_at')
             ->orderByDesc('application_id')
@@ -190,7 +199,6 @@ class LandlordTenantController extends Controller
                     'status' => $a->status,
                     'applied_at' => $a->applied_at?->format('Y-m-d H:i:s'),
                     'name' => $a->user->name,
-                    'email' => $a->user->email,
                     // New: only Verified applicants can be assigned from here; reason says why not.
                     'can_assign' => $a->status === 'Verified' && $reason === null,
                     'reason' => $reason,

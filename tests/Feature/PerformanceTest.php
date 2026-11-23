@@ -235,9 +235,7 @@ class PerformanceTest extends TestCase
             '/<img src="[^"]*' . preg_quote($file, '/') . '" alt="" loading="lazy" decoding="async" ' . $size . '/', $html);
 
         $dash = $this->actingAs($landlord)->get('/landlord/dashboard')->getContent();
-        foreach (['a.jpg', 'b.jpg', 'c.jpg'] as $file) {
-            $lazy($dash, $file, 'width="38" height="38"');
-        }
+        $lazy($dash, 'a.jpg', 'width="120" height="84"');   // the cover on the room card
         $page = $this->get('/rooms/' . $room->room_id)->getContent();
         $lazy($page, 'b.jpg', 'width="72" height="56"');
         $this->assertMatchesRegularExpression('/<img src="[^"]*a\.jpg" id="mainImgEl"/', $page, 'the big photo is not lazy');

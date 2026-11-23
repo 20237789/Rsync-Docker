@@ -1,30 +1,19 @@
-@extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css'])
+@extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css', 'js' => 'resources/js/public-nav.js'])
 
 @section('title', 'Edit contract ' . $code . ' · RSYNC')
 
 @section('fonts')
-@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500', 'icons' => false])
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 @section('content')
 @php
     $rentValue = rtrim(rtrim(number_format((float) $terms['monthly_rent'], 2, '.', ''), '0'), '.');
 @endphp
-<nav>
-    <span>RS<em>Y</em>NC</span>
-    <div class="nav-actions">
-        <a href="{{ route('landlord.dashboard') }}">Dashboard</a>
-        <a href="{{ route('account') }}">Account</a>
-        <a href="{{ route('landlord.applicants') }}">Applicants</a>
-        <a href="{{ route('landlord.tenants') }}">Tenants</a>
-        <a href="{{ route('landlord.contract') }}">Contract</a>
-        <a href="{{ route('landlord.maintenance') }}">Maintenance</a>
-        <a href="{{ route('logout') }}">Logout</a>
-    </div>
-</nav>
+@include('partials.public-nav', ['skipTo' => 'main'])
 @include('partials.verify-banner')
 
-<div class="wrap">
+<main id="main" class="wrap" tabindex="-1">
     <div class="top-bar">
         <h1>Edit Contract {{ $code }}</h1>
         <p class="c-intro">Changes apply to this contract only. The tenant sees the new terms and the date of the change on their contract. If anything changes, the tenant gets an email and a notice and has to accept the contract again.</p>
@@ -67,5 +56,5 @@
             <a href="{{ route('landlord.tenants') }}" class="btn btn-ghost">Cancel</a>
         </div>
     </form>
-</div>
+</main>
 @endsection

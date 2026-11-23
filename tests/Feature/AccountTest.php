@@ -199,7 +199,7 @@ class AccountTest extends TestCase
         $this->actingAs($this->user('t@gmail.com'))->get('/tenant/dashboard')
             ->assertSeeInOrder(['Account', 'Browse Rooms', 'Logout']);
         $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/landlord/dashboard')
-            ->assertSeeInOrder(['Account', 'Maintenance', 'Logout']);
+            ->assertSeeInOrder(['Repairs', 'Account', 'Log out']);
     }
 
     public function test_logged_in_tenant_browsing_rooms_sees_dashboard_account_and_logout(): void

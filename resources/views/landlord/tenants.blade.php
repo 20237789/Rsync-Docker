@@ -1,25 +1,16 @@
-@extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css'])
+@extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css', 'js' => 'resources/js/public-nav.js'])
 
 @section('title', 'My Tenants · RSYNC')
 
 @section('fonts')
-@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500'])
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 @section('content')
-<nav>
-    <span>RS<em>Y</em>NC</span>
-    <div class="nav-actions">
-        <a href="{{ route('landlord.dashboard') }}">Dashboard</a>
-        <a href="{{ route('account') }}">Account</a>
-        <a href="{{ route('landlord.contract') }}">Contract</a>
-        <a href="{{ route('landlord.maintenance') }}">Maintenance</a>
-        <a href="{{ route('logout') }}">Logout</a>
-    </div>
-</nav>
+@include('partials.public-nav', ['skipTo' => 'main'])
 @include('partials.verify-banner')
 
-<div class="wrap">
+<main id="main" class="wrap" tabindex="-1">
     <div class="top-bar">
         <h1>My Tenants</h1>
         <span class="t-count">{{ $tenancies->count() }} current tenant{{ $tenancies->count() === 1 ? '' : 's' }}</span>
@@ -93,5 +84,5 @@
         </tbody>
     </table>
     </div>
-</div>
+</main>
 @endsection

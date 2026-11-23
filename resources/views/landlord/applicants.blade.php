@@ -3,7 +3,7 @@
 @section('title', 'Applicants · RSYNC')
 
 @section('fonts')
-@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500'])
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 {{-- The same actions as the Applicants window of each room on the dashboard (same addresses and checks). --}}
@@ -14,21 +14,10 @@ data-url-assign="{{ route('landlord.tenants.assign') }}"
 @endsection
 
 @section('content')
-<nav>
-    <span>RS<em>Y</em>NC</span>
-    <div class="nav-actions">
-        <a href="{{ route('landlord.dashboard') }}">Dashboard</a>
-        <a href="{{ route('account') }}">Account</a>
-        <a href="{{ route('landlord.applicants') }}" aria-current="page">Applicants</a>
-        <a href="{{ route('landlord.tenants') }}">Tenants</a>
-        <a href="{{ route('landlord.contract') }}">Contract</a>
-        <a href="{{ route('landlord.maintenance') }}">Maintenance</a>
-        <a href="{{ route('logout') }}">Logout</a>
-    </div>
-</nav>
+@include('partials.public-nav', ['skipTo' => 'main'])
 @include('partials.verify-banner')
 
-<div class="wrap">
+<main id="main" class="wrap" tabindex="-1">
     <div class="top-bar">
         <h1>Applicants</h1>
         <span class="t-count">{{ $rows->count() }} application{{ $rows->count() === 1 ? '' : 's' }}@if ($waiting) · {{ $waiting }} waiting for your answer @endif</span>
@@ -75,7 +64,7 @@ data-url-assign="{{ route('landlord.tenants.assign') }}"
         </tbody>
     </table>
     </div>
-</div>
+</main>
 
 {{-- Assign to room: contract dates, then the same request as "Assign" on the dashboard. --}}
 <div class="modal" id="assignModal" role="dialog" aria-modal="true" aria-labelledby="assign-title">

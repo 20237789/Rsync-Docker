@@ -2,12 +2,16 @@
     Top bar of the public pages (home, rooms, one room, how it works). Styles: resources/css/public-nav.css,
     behaviour (account menu, phone Menu): resources/js/public-nav.js. Links: App\Support\PublicNav.
     Desktop: a row of tabs (icon above the word). Phones: the same tabs at the bottom, plus "Menu" for the rest.
+    Optional: $skipTo = id of the page's main content (adds a "Skip to ..." link, the first Tab stop), $skipLabel.
 --}}
 @php
     $user = auth()->user();
     $nav = \App\Support\PublicNav::for($user);
     $here = fn (array $l) => $l['current'] ? ' aria-current="page"' : '';
 @endphp
+@isset($skipTo)
+<a class="pn-skip" href="#{{ $skipTo }}">{{ $skipLabel ?? 'Skip to content' }}</a>
+@endisset
 <header class="pn" data-public-nav>
     <div class="pn-row">
         <a class="pn-logo" href="{{ route('home') }}" aria-label="RSYNC home">RS<span>Y</span>NC</a>
