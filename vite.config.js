@@ -27,6 +27,9 @@ export default defineConfig({
                 'resources/js/admin-tenants.js',
                 'resources/css/account.css',   
                 'resources/css/contract.css',  // RSYNC printable rental agreement
+                'resources/css/info.css',      // RSYNC How it works page (top bar + steps)
+                'resources/js/public-nav.js',  // RSYNC top bar on pages without their own script
+                'resources/js/landlord-applicants.js', // RSYNC landlord Applicants page
                 
             ],
             refresh: true,

@@ -63,24 +63,33 @@
         <input type="hidden" name="plan_locked" value="1">
     </div>
     <div class="field">
-        <label>Registration type</label>
-        <div class="inp-wrap plan-chip">Landlord</div>
+        <label>Signing up as</label>
+        <div class="inp-wrap plan-chip">Someone who rents out rooms</div>
         <input type="hidden" name="role" value="landlord">
     </div>
     @else
-    <div class="field{{ $bad('role') }}">
-        <label>Role</label>
-        <div class="inp-wrap">
-            <select name="role" required>
-                <option value="" disabled {{ empty($selectedRole) ? 'selected' : '' }}>Select role</option>
-                <option value="tenant"    {{ $selectedRole === 'tenant' ? 'selected' : '' }}>Tenant</option>
-                <option value="landlord"  {{ $selectedRole === 'landlord' ? 'selected' : '' }}>Landlord</option>
-                <option value="sublessor" {{ $selectedRole === 'sublessor' ? 'selected' : '' }}>Sublessor</option>
-            </select>
-            <i class="bx bx-chevron-down"></i>
+    {{-- Two big choices (plain words) instead of a "Role" dropdown. Sublessors are landlords who rent out rooms
+         they don't own: a smaller third choice under "I rent out rooms". Same field: role = tenant / landlord / sublessor. --}}
+    <fieldset class="field role-field{{ $bad('role') }}">
+        <legend>What do you want to do?</legend>
+        <div class="role-choices">
+            <label class="role-card">
+                <input type="radio" name="role" value="tenant" required{{ $selectedRole === 'tenant' ? ' checked' : '' }}>
+                <i class="bx bx-search role-ico" aria-hidden="true"></i>
+                <span><b>I'm looking for a room</b><small>Find and rent a room or bed space</small></span>
+            </label>
+            <label class="role-card">
+                <input type="radio" name="role" value="landlord"{{ $selectedRole === 'landlord' ? ' checked' : '' }}>
+                <i class="bx bx-building-house role-ico" aria-hidden="true"></i>
+                <span><b>I rent out rooms</b><small>List rooms, choose tenants, keep records</small></span>
+            </label>
         </div>
+        <label class="role-sub">
+            <input type="radio" name="role" value="sublessor"{{ $selectedRole === 'sublessor' ? ' checked' : '' }}>
+            <span>I rent out rooms I don't own (sublessor)</span>
+        </label>
         <p class="f-msg" data-msg-for="role"></p>
-    </div>
+    </fieldset>
 
     {{-- Shown only for Landlord / Sublessor (auth.js shows and hides it when the role changes). --}}
     @php $needsPlan = in_array($selectedRole, ['landlord', 'sublessor'], true); @endphp

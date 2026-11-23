@@ -21,7 +21,8 @@ class RegisterController extends Controller
 
     /**
      * GET /register
-     * - From "Create one" (no ?plan): role dropdown; a plan choice appears for landlord/sublessor.
+     * - From "Sign up" (no ?plan): two big choices (role); a plan choice appears for landlord/sublessor.
+     *   ?role=landlord (e.g. from How it works) picks "I rent out rooms" already.
      * - From a pricing button (?plan=Professional): role is locked to landlord, plan already chosen.
      */
     public function show(Request $request)
@@ -32,7 +33,7 @@ class RegisterController extends Controller
             'error' => null,
             'lockedPlan' => $plan,
             'selectedPlan' => $plan,
-            'selectedRole' => $plan !== '' ? 'landlord' : '',
+            'selectedRole' => $plan !== '' ? 'landlord' : $this->validRole($request->query('role')),
         ]);
     }
 
@@ -62,7 +63,7 @@ class RegisterController extends Controller
         ], [
             'email.required' => 'Please enter your email.',
             'email.email' => 'Please enter a valid email address.',
-            'role.required' => 'Please choose a role.',
+            'role.required' => 'Please choose: looking for a room, or renting out rooms.',
             'plan.required_if' => 'Please choose a plan.',
         ] + PasswordRules::messages());
         if ($validator->fails()) {
@@ -92,6 +93,12 @@ class RegisterController extends Controller
 
         return redirect()->to(route('login') . '?registered=1')
             ->with('status', 'Account created! We sent a verification link to your email.');
+    }
+
+    /** Returns the role if someone can sign up as it, otherwise ''. */
+    private function validRole(mixed $role): string
+    {
+        return in_array($role, ['tenant', 'landlord', 'sublessor'], true) ? $role : '';
     }
 
     /** Returns the plan name if it is one of PLANS, otherwise ''. */

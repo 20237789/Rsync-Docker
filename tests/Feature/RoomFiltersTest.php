@@ -301,4 +301,25 @@ class RoomFiltersTest extends TestCase
         $this->get('/rooms?near=Ambiong&near_lat=16.4290&near_lng=120.6180')->assertOk()
             ->assertSee('No rooms within 1.5 km of Ambiong yet.');
     }
+
+    public function test_budget_is_one_up_to_box_and_old_min_links_still_work(): void
+    {
+        $this->room('Cheap', ['price' => 2000]);
+        $this->room('Dear', ['price' => 6000]);
+
+        foreach (['/', '/rooms'] as $url) {
+            $this->get($url)
+                ->assertSee('Up to ₱')
+                ->assertSee('name="max"', false)
+                ->assertSee('aria-label="Up to how many pesos a month, per person"', false)
+                ->assertDontSee('name="min"', false);   // no "Min" box any more
+        }
+
+        // ?min= from an old link still filters, stays in the form (hidden) and has a chip to remove it.
+        $this->assertSame(['Dear'], $this->cards('/rooms?min=3000'));
+        $this->get('/rooms?min=3000&max=7000')
+            ->assertSee('<input type="hidden" name="min" value="3000">', false)
+            ->assertSee('value="7000"', false)
+            ->assertSee('₱3,000 – ₱7,000');
+    }
 }

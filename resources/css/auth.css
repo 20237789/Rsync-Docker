@@ -3,7 +3,7 @@
  * Copied from the <style> blocks of login.php, registration.php and forgot_password.php.
  * Shared rules first; the few page-specific differences are at the bottom.
  */
-:root{--ink:#0a0a0f;--ink2:#3d3d4a;--ink3:#8e8ea0;--bg:#f4f3ef;--amber:#e8a020;--border:rgba(0,0,0,.09);--r:12px;}
+:root{--ink:#0a0a0f;--ink2:#3d3d4a;--ink3:#5c5c6b;--bg:#f4f3ef;--amber:#e8a020;--border:rgba(0,0,0,.09);--r:12px;}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;}
 
@@ -114,7 +114,23 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--ink);min-
 
 /* Forgot password: 6-digit code box (new page, same look) */
 .otp-input{letter-spacing:.5em;font-size:20px !important;text-align:center;padding:11px 13px !important;}
-.pw-hint{font-size:11.5px;color:#8e8ea0;margin-top:5px;line-height:1.4;}
+.pw-hint{font-size:11.5px;color:var(--ink3);margin-top:5px;line-height:1.4;}
+
+/* ---------- Registration: "What do you want to do?" (two big choices + sublessor) ---------- */
+.role-field{border:0;min-width:0;}
+.role-field legend{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:8px;padding:0;}
+.role-choices{display:grid;gap:8px;}
+.field .role-card{display:flex;align-items:center;gap:12px;margin:0;padding:12px 14px;min-height:64px;border:1.5px solid rgba(0,0,0,.18);border-radius:var(--r);background:#fff;cursor:pointer;text-transform:none;letter-spacing:0;font-size:15px;font-weight:400;color:var(--ink);transition:.15s;}
+.field .role-card:hover{border-color:var(--ink);}
+.field .role-card input,.field .role-sub input{width:20px;height:20px;flex:none;margin:0;padding:0;accent-color:var(--ink);cursor:pointer;}
+.field .role-card input:focus,.field .role-sub input:focus{box-shadow:none;}
+.field .role-card .role-ico{position:static;transform:none;font-size:24px;color:var(--ink);pointer-events:none;}
+.role-card b{display:block;font-size:15px;font-weight:700;}
+.role-card small{display:block;font-size:13px;color:var(--ink3);margin-top:1px;}
+.field .role-card:has(input:checked){border-color:var(--ink);background:#fbf1dc;box-shadow:inset 0 0 0 1px var(--ink);}
+.field .role-card:has(input:focus-visible),.field .role-sub:has(input:focus-visible){outline:3px solid #1d4ed8;outline-offset:2px;}
+.field .role-sub{display:flex;align-items:center;gap:10px;min-height:44px;margin:4px 0 0 4px;padding:0 6px;border-radius:8px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:500;color:var(--ink2);}
+.field.invalid .role-card{border-color:#dc2626;}
 
 /* ---------- Messages under each field (register, new password) ---------- */
 .f-msg{display:none;align-items:flex-start;gap:5px;font-size:12px;color:#dc2626;margin-top:6px;line-height:1.4;}

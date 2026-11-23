@@ -25,14 +25,15 @@
         </select></span>
     </label>
 
-    <div class="f-field f-budget" role="group" aria-labelledby="f-budget-label">
-        <span class="f-label" id="f-budget-label">Monthly budget per person</span>
-        <span class="f-range">
-            <span class="f-box"><span class="f-peso" aria-hidden="true">₱</span><input type="number" name="min" value="{{ $filters->min }}" placeholder="Min" min="0" step="100" inputmode="numeric" aria-label="Lowest price in pesos"></span>
-            <span class="f-dash" aria-hidden="true">–</span>
-            <span class="f-box"><span class="f-peso" aria-hidden="true">₱</span><input type="number" name="max" value="{{ $filters->max }}" placeholder="Max" min="0" step="100" inputmode="numeric" aria-label="Highest price in pesos"></span>
-        </span>
-    </div>
+    {{-- Budget: one plain "Up to ₱" box. A lowest price (?min=) still works from old links and stays in the
+         form as a hidden field; its chip above the results (e.g. "₱1,000 – ₱3,000") removes it. --}}
+    <label class="f-field f-budget">
+        <span class="f-label">Monthly budget per person</span>
+        <span class="f-box f-upto"><span class="f-upto-text" aria-hidden="true">Up to ₱</span><input type="number" name="max" value="{{ $filters->max }}" placeholder="any amount" min="0" step="100" inputmode="numeric" aria-label="Up to how many pesos a month, per person"></span>
+    </label>
+    @if ($filters->min !== null)
+        <input type="hidden" name="min" value="{{ $filters->min }}">
+    @endif
 
     <label class="f-field">
         <span class="f-label">Room type</span>

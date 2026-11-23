@@ -37,6 +37,7 @@ Route::get('/rooms/suggest', [RoomController::class, 'suggest'])->middleware('th
     ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class]);
 Route::get('/rooms/{id}', [RoomController::class, 'show'])->name('rooms.show');
 Route::post('/rooms/apply', [RoomApplicationController::class, 'store'])->middleware('throttle:20,1')->name('rooms.apply');
+Route::view('/how-it-works', 'how-it-works')->name('how');   // new: the steps for tenants and landlords, in plain words
 
 // Login / logout (login.php, logout.php)
 Route::get('/login', [LoginController::class, 'show'])->name('login');
@@ -105,6 +106,7 @@ Route::middleware('role:landlord,sublessor')->prefix('landlord')->name('landlord
     Route::get('/dashboard', [LandlordController::class, 'index'])->name('dashboard');
     Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance');   // maintenance.php
     Route::get('/tenants', [LandlordTenantController::class, 'page'])->name('tenants');   // new: my current tenants
+    Route::get('/applicants', [LandlordTenantController::class, 'applicantsPage'])->name('applicants');   // new: everyone who applied to my rooms
     Route::get('/contract', [LandlordContractController::class, 'template'])->name('contract');   // new: my contract format
     Route::get('/contract/preview', [LandlordContractController::class, 'preview'])->name('contract.preview');
     Route::get('/contracts/{tenancy}/edit', [LandlordContractController::class, 'edit'])->whereNumber('tenancy')->name('contracts.edit');

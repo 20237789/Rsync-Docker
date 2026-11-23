@@ -9,7 +9,7 @@
 @endif
 
 @section('fonts')
-@include('partials.fonts', ['family' => 'Inter:wght@400;500;600;700;800'])
+@include('partials.fonts', ['family' => 'Inter:wght@400;500;600;700;800&family=Syne:wght@800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 {{-- Values the page script needs (room_detail.php printed them into its <script> with PHP). --}}
@@ -22,21 +22,7 @@ data-dashboard-url="{{ route('tenant.dashboard') }}"
 @section('content')
 @php $cover = $images->isNotEmpty() ? \App\Support\RoomPhotos::url($images->first()->filename) : null; @endphp
 
-<nav>
-    <div class="logo">RSYNC</div>
-    <div class="nav-links">
-        @auth
-            @php $home = auth()->user()->homeRoute(); @endphp
-            <a href="{{ route($home) }}">{{ $home === 'home' ? 'Home' : 'Dashboard' }}</a>
-            <a href="{{ route('account') }}">Account</a>
-            <a href="{{ route('logout') }}">Logout</a>
-        @else
-            <a href="{{ route('home') }}">Home</a>
-            <a href="{{ route('rooms.index') }}">Rooms</a>
-            <a href="{{ route('login') }}">Login</a>
-        @endauth
-    </div>
-</nav>
+@include('partials.public-nav')
 
 <div class="wrap">
     <a href="{{ route('rooms.index') }}" class="back">← Back to Rooms</a>

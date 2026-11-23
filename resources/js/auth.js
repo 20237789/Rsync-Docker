@@ -6,17 +6,19 @@ window.togglePw = function () {
     p.type = p.type === 'password' ? 'text' : 'password';
 };
 
-// Registration: the Plan choice appears only when the role is Landlord or Sublessor.
-const roleSelect = document.querySelector('select[name="role"]');
+// Registration: "I'm looking for a room" / "I rent out rooms" (radio buttons named role).
+// The Plan choice appears only for people who rent out rooms (landlord or sublessor).
+const roleRadios = [...document.querySelectorAll('input[type="radio"][name="role"]')];
+const roleValue = () => roleRadios.find(r => r.checked)?.value ?? '';
 const planField = document.getElementById('plan-field');
-if (roleSelect && planField) {
+if (roleRadios.length && planField) {
     const planSelect = document.getElementById('plan');
-    roleSelect.addEventListener('change', () => {
-        const needsPlan = roleSelect.value === 'landlord' || roleSelect.value === 'sublessor';
+    roleRadios.forEach(radio => radio.addEventListener('change', () => {
+        const needsPlan = roleValue() === 'landlord' || roleValue() === 'sublessor';
         planField.hidden = !needsPlan;
         planSelect.disabled = !needsPlan;   // a hidden plan is not sent with the form
         planSelect.required = needsPlan;
-    });
+    }));
 }
 
 // ---------- Messages under each field (register and new-password forms) ----------
@@ -54,7 +56,7 @@ document.querySelectorAll('form[data-validate]').forEach(form => {
     const email = get('email');
     const pw = get('password');
     const confirm = get('password_confirmation');
-    const role = form.querySelector('select[name="role"]');
+    const role = form.querySelector('input[type="radio"][name="role"]');   // the first choice carries the message
     const plan = form.querySelector('select[name="plan"]');
     const rules = form.querySelector('[data-pw-rules]');
     const touched = new Set();
@@ -86,13 +88,18 @@ document.querySelectorAll('form[data-validate]').forEach(form => {
         password: () => mark(pw, passwordProblem(pw.value)),
         password_confirmation: () => mark(confirm, confirm.value === '' ? 'Please type your password again.'
             : (confirm.value !== pw.value ? 'The passwords do not match.' : '')),
-        role: () => mark(role, role && role.value === '' ? 'Please choose a role.' : ''),
+        role: () => mark(role, role && roleValue() === '' ? 'Please choose: looking for a room, or renting out rooms.' : ''),
         plan: () => mark(plan, plan && !plan.disabled && plan.value === '' ? 'Please choose a plan.' : ''),
     };
     const inputs = { email, password: pw, password_confirmation: confirm, role, plan };
 
     Object.entries(inputs).forEach(([name, input]) => {
         if (!input) return;
+        if (name === 'role') {
+            // Radio buttons: no check when leaving them; picking one clears the message.
+            roleRadios.forEach(r => r.addEventListener('change', () => { if (touched.has('role')) checks.role(); }));
+            return;
+        }
         // Check when leaving a field, then live while fixing it (not while typing the first time).
         input.addEventListener('blur', () => {
             if (input.value !== '' || touched.has(name)) { touched.add(name); checks[name](); updateRules(); }

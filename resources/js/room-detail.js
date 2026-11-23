@@ -1,4 +1,5 @@
 // RSYNC room page (was the <script> at the bottom of room_detail.php): photo gallery + Apply.
+import './public-nav.js';   // the top bar: account menu and phone Menu
 import { submitApplication } from './apply.js';
 import { initRoomMap } from './maps.js';
 

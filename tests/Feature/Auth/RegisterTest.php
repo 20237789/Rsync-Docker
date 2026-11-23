@@ -32,7 +32,7 @@ class RegisterTest extends TestCase
             ->assertOk()
             ->assertSee('Create account')
             ->assertSee('name="_token"', false)
-            ->assertSee('<select name="role" required>', false)
+            ->assertSee('<input type="radio" name="role" value="tenant" required>', false)
             ->assertDontSee('Selected plan');
     }
 
@@ -43,7 +43,7 @@ class RegisterTest extends TestCase
             ->assertSee('Selected plan')
             ->assertSee('Professional')
             ->assertSee('<input type="hidden" name="role" value="landlord">', false)
-            ->assertDontSee('<select name="role" required>', false);
+            ->assertDontSee('<input type="radio" name="role" value="tenant" required>', false);
     }
 
     public function test_successful_registration_redirects_to_login_like_before(): void
@@ -228,12 +228,12 @@ class RegisterTest extends TestCase
             ->assertRedirect(route('login') . '?registered=1');
     }
 
-    public function test_error_keeps_the_chosen_role_and_plan_in_the_dropdowns(): void
+    public function test_error_keeps_the_chosen_role_and_plan(): void
     {
         $this->post('/register', $this->form(['role' => 'sublessor', 'plan' => 'Professional', 'email' => 'bad']))
             ->assertOk()
-            ->assertSee('<select name="role" required>', false)
-            ->assertSee('<option value="sublessor" selected>', false)
+            ->assertSee('<input type="radio" name="role" value="tenant" required>', false)
+            ->assertSee('<input type="radio" name="role" value="sublessor" checked>', false)
             ->assertSee('<option value="Professional" selected>', false)
             ->assertDontSee('Selected plan');
     }
@@ -244,7 +244,7 @@ class RegisterTest extends TestCase
             ->assertOk()
             ->assertSee('Selected plan')
             ->assertSee('<input type="hidden" name="plan" value="Enterprise">', false)
-            ->assertDontSee('<select name="role" required>', false);
+            ->assertDontSee('<input type="radio" name="role" value="tenant" required>', false);
     }
 
     public function test_pricing_link_with_an_unknown_plan_shows_the_normal_page(): void
@@ -253,6 +253,33 @@ class RegisterTest extends TestCase
             ->assertOk()
             ->assertDontSee('Selected plan')
             ->assertDontSee('Hacker')
-            ->assertSee('<select name="role" required>', false);
+            ->assertSee('<input type="radio" name="role" value="tenant" required>', false);
+    }
+
+    public function test_role_is_two_plain_choices_with_sublessor_under_renting_out(): void
+    {
+        $this->get('/register')
+            ->assertOk()
+            ->assertSee('What do you want to do?')
+            ->assertSeeInOrder(["I'm looking for a room", 'I rent out rooms', "I rent out rooms I don't own (sublessor)"])
+            ->assertSee('<input type="radio" name="role" value="landlord">', false)
+            ->assertSee('<input type="radio" name="role" value="sublessor">', false)
+            ->assertDontSee('<select name="role"', false);
+    }
+
+    public function test_role_in_the_link_is_already_chosen(): void
+    {
+        $this->get('/register?role=landlord')
+            ->assertSee('<input type="radio" name="role" value="landlord" checked>', false)
+            ->assertDontSee('id="plan-field" hidden', false);   // people who rent out rooms pick a plan
+        $this->get('/register?role=admin')
+            ->assertDontSee(' checked>', false);
+    }
+
+    public function test_missing_role_message_is_in_plain_words(): void
+    {
+        $this->post('/register', $this->form(['role' => '']))
+            ->assertSee('Please choose: looking for a room, or renting out rooms.')
+            ->assertSee('<fieldset class="field role-field invalid">', false);
     }
 }

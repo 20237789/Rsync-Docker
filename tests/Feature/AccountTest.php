@@ -212,12 +212,12 @@ class AccountTest extends TestCase
                 ->assertSee(route('tenant.dashboard'))
                 ->assertSee(route('account'))
                 ->assertSee(route('logout'))
-                ->assertDontSee('>Login</a>', false);
+                ->assertDontSee('>Log in</a>', false);
         }
     }
 
     public function test_guests_still_see_login(): void
     {
-        $this->get('/rooms')->assertSee('>Login</a>', false)->assertDontSee(route('account'));
+        $this->get('/rooms')->assertSee('>Log in</a>', false)->assertDontSee(route('account'));
     }
 }

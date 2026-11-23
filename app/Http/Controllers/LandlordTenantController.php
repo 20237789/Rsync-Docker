@@ -182,14 +182,7 @@ class LandlordTenantController extends Controller
 
         return response()->json(
             $apps->map(function (RoomApplication $a) use ($room, $roomFull, $housed) {
-                $reason = null;
-                if ($a->status === 'Verified') {
-                    if ($housed->has($a->user_id)) {
-                        $reason = (int) $housed[$a->user_id] === (int) $room->room_id ? 'Already lives here' : 'Already has a room';
-                    } elseif ($roomFull) {
-                        $reason = 'Room is full';
-                    }
-                }
+                $reason = $this->assignReason($a, $room, $roomFull, $housed);
 
                 return [
                     'application_id' => $a->application_id,
@@ -204,6 +197,41 @@ class LandlordTenantController extends Controller
                 ];
             })
         );
+    }
+
+    /**
+     * GET /landlord/applicants: everyone who applied to any of my rooms, newest first, with the same
+     * actions as the Applicants window of each room (Verify / Reject, then Assign to room).
+     */
+    public function applicantsPage(Request $request)
+    {
+        $apps = RoomApplication::with(['user:user_id,name,email,profile_photo', 'room:room_id,room_name,max_occupants,owner_id'])
+            ->whereHas('room', fn ($q) => $q->where('owner_id', $request->user()->user_id))
+            ->orderByDesc('applied_at')
+            ->orderByDesc('application_id')
+            ->get();
+
+        // Same "can I assign?" rule as the window: a free slot in the room, and the person has no room yet.
+        $active = Tenancy::where('status', 'Active')
+            ->whereIn('room_id', $apps->pluck('room_id')->unique())
+            ->selectRaw('room_id, count(*) as n')
+            ->groupBy('room_id')
+            ->pluck('n', 'room_id');
+        $housed = Tenancy::where('status', 'Active')
+            ->whereIn('user_id', $apps->pluck('user_id')->unique())
+            ->pluck('room_id', 'user_id');
+
+        $rows = $apps->map(function (RoomApplication $a) use ($active, $housed) {
+            $roomFull = (int) ($active[$a->room_id] ?? 0) >= max(1, (int) $a->room->max_occupants);
+            $reason = $this->assignReason($a, $a->room, $roomFull, $housed);
+
+            return (object) ['app' => $a, 'can_assign' => $a->status === 'Verified' && $reason === null, 'reason' => $reason];
+        });
+
+        return view('landlord.applicants', [
+            'rows' => $rows,
+            'waiting' => $apps->where('status', 'Pending')->count(),
+        ]);
     }
 
     /** POST /landlord/applications/verify */
@@ -233,6 +261,19 @@ class LandlordTenantController extends Controller
             ->update(['status' => $status]);
 
         return $updated ? response()->json(['status' => 'success']) : $this->error('Application not found');
+    }
+
+    /** Why a Verified applicant can't be given this room (null = they can). Pending / Rejected: null. */
+    private function assignReason(RoomApplication $a, Room $room, bool $roomFull, \Illuminate\Support\Collection $housed): ?string
+    {
+        if ($a->status !== 'Verified') {
+            return null;
+        }
+        if ($housed->has($a->user_id)) {
+            return (int) $housed[$a->user_id] === (int) $room->room_id ? 'Already lives here' : 'Already has a room';
+        }
+
+        return $roomFull ? 'Room is full' : null;
     }
 
     private function ownRoom(Request $request, mixed $roomId): ?Room
