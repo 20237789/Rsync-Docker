@@ -41,6 +41,7 @@ if (browse) {
         roomUrl: page.roomUrl,
         canApply: page.canApply === '1',
         cover: document.querySelector('[data-map-cover]'),   // home page search card
+        near: JSON.parse(mapEl.dataset.near || 'null'),      // a place picked in the live search
     }) : null;
 
     if (map) {
@@ -84,13 +85,36 @@ if (browse) {
     }
 }
 
+// Streets and barangays of Baguio from OpenStreetMap, via the free Photon geocoder (made for search-as-you-type).
+// Only places inside Baguio are asked for. Fails quietly (offline, blocked): our own suggestions still show.
+const BAGUIO_BOX = '120.54,16.36,120.66,16.45';
+const PLACE_KINDS = ['suburb', 'neighbourhood', 'quarter', 'village', 'hamlet', 'locality', 'residential', 'road', 'street', 'district', 'city_block'];
+async function placesInBaguio(q, signal) {
+    if (q.length < 1) return [];
+    try {
+        const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&bbox=${BAGUIO_BOX}&limit=8&lang=en`, { signal });
+        if (!res.ok) return [];
+        const data = await res.json();
+        const out = [], seen = new Set();
+        for (const f of data.features || []) {
+            const p = f.properties || {}, c = f.geometry?.coordinates;
+            const name = (p.name || p.street || '').trim();
+            if (!name || !c || !PLACE_KINDS.includes(p.osm_value) || seen.has(name.toLowerCase())) continue;
+            seen.add(name.toLowerCase());
+            const sub = [p.district || p.locality, p.city].filter(Boolean).filter(x => x.toLowerCase() !== name.toLowerCase()).join(', ');
+            out.push({ type: 'place', label: name, sub: sub || 'Baguio', lat: c[1].toFixed(5), lng: c[0].toFixed(5), url: null });
+        }
+        return out;
+    } catch (e) { return []; }
+}
+
 // ---- Live search: suggestions under the keyword box while typing ("l" → Lourdes, Lower Magsaysay Ave, ...) ----
 document.querySelectorAll('[data-suggest]').forEach(input => {
     const form = input.form;
     const list = document.getElementById(input.getAttribute('aria-controls'));
     if (!form || !list) return;
-    const ICON = { room: 'bx-home-alt', area: 'bx-map', street: 'bx-map-pin' };
-    const KIND = { room: 'Room', area: 'Location', street: 'Street' };
+    const ICON = { room: 'bx-home-alt', area: 'bx-map', street: 'bx-map-pin', place: 'bx-current-location' };
+    const KIND = { room: 'Room', area: 'Location', street: 'Street', place: 'Place' };
     let items = [], active = -1, timer = null, last = '', ctrl = null;
 
     const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -116,12 +140,25 @@ document.querySelectorAll('[data-suggest]').forEach(input => {
         }
         open(true);
     };
-    // Picking a suggestion: a room opens its page; a location picks it in the Location box; a street searches for it.
+    const near = { name: form.querySelector('input[name="near"]'), lat: form.querySelector('input[name="near_lat"]'), lng: form.querySelector('input[name="near_lng"]') };
+    const setNear = (name = '', lat = '', lng = '') => { if (near.name) { near.name.value = name; near.lat.value = lat; near.lng.value = lng; } };
+
+    // Picking a suggestion: a room opens its page; a location picks it in the Location box; a street searches for it;
+    // a place from the map (any street or barangay in Baguio) shows the rooms near it and moves the map there.
     const choose = n => {
         const s = items[n];
         if (!s) return;
         open(false);
         if (s.type === 'room' && s.url) { window.location.href = s.url; return; }
+        if (s.type === 'place') {
+            setNear(s.label, s.lat, s.lng);
+            input.value = '';
+            const area = form.querySelector('select[name="area"]');
+            if (area) area.value = '';
+            form.requestSubmit();
+            return;
+        }
+        setNear();
         const area = form.querySelector('select[name="area"]');
         if (s.type === 'area' && area && [...area.options].some(o => o.value === s.label)) {
             area.value = s.label;
@@ -138,12 +175,20 @@ document.querySelectorAll('[data-suggest]').forEach(input => {
         if (!q) { items = []; open(false); return; }
         ctrl?.abort();
         ctrl = new AbortController();
+        const signal = ctrl.signal;
+        // Our own rooms, streets and barangays first (fast), then places in Baguio from OpenStreetMap.
+        let ours = [];
         try {
-            const res = await fetch(`${input.dataset.suggest}?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
-            if (!res.ok) return;
-            items = await res.json();
-            if (input.value.trim() === q && document.activeElement === input) render(q);
-        } catch (e) { /* typing again cancelled it, or offline: no suggestions */ }
+            const res = await fetch(`${input.dataset.suggest}?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' }, signal });
+            if (res.ok) ours = await res.json();
+        } catch (e) { if (signal.aborted) return; }
+        const show = list => { items = list.slice(0, 9); if (input.value.trim() === q && document.activeElement === input) render(q); };
+        if (ours.length) show(ours);
+        const places = await placesInBaguio(q, signal);
+        if (signal.aborted) return;
+        const seen = new Set(ours.map(s => s.label.toLowerCase()));
+        const extra = places.filter(p => !seen.has(p.label.toLowerCase())).slice(0, 4);
+        show([...ours.slice(0, extra.length ? 8 - Math.min(extra.length, 3) : 8), ...extra]);   // room for a few map places
     };
 
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(fetchNow, 150); });

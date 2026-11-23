@@ -268,4 +268,37 @@ class RoomFiltersTest extends TestCase
 
         $this->get('/rooms?type=solo')->assertSee('id="rooms-map"', false)->assertSee('None of these rooms has a map pin yet.');
     }
+
+    // ---------- Near a place (picked from the live search) ----------
+
+    public function test_near_a_place_keeps_pinned_rooms_within_one_and_a_half_km(): void
+    {
+        // Aurora Hill area ≈ 16.4232, 120.6056
+        $this->room('Close By', ['latitude' => 16.4250, 'longitude' => 120.6070]);    // ~0.25 km
+        $this->room('Two Km Away', ['latitude' => 16.4050, 'longitude' => 120.6020]);  // ~2 km
+        $this->room('No Pin');
+
+        $q = '?near=' . urlencode('Aurora Hill') . '&near_lat=16.4232&near_lng=120.6056';
+        foreach (['/', '/rooms'] as $page) {
+            $this->assertSame(['Close By'], $this->cards($page . $q), $page);
+        }
+        $this->get('/rooms' . $q)->assertSee('Near Aurora Hill')                       // chip that removes it
+            ->assertSee('name="near_lat" value="16.4232"', false)                      // kept when other filters change
+            ->assertSee('"name":"Aurora Hill"', false);                                // the map marks the place
+    }
+
+    public function test_near_with_bad_or_far_away_coordinates_is_ignored(): void
+    {
+        $this->room('Anywhere', ['latitude' => 16.41, 'longitude' => 120.59]);
+        foreach (['?near=X&near_lat=14.6&near_lng=121.0', '?near=X&near_lat=abc&near_lng=120.6', '?near=X&near_lat=16.41', '?near_lat[]=1&near_lng[]=2'] as $q) {
+            $this->assertSame(['Anywhere'], $this->cards('/rooms' . $q), $q);
+        }
+    }
+
+    public function test_near_with_no_rooms_explains_it_on_the_map(): void
+    {
+        $this->room('Far Room', ['latitude' => 16.38, 'longitude' => 120.57]);
+        $this->get('/rooms?near=Ambiong&near_lat=16.4290&near_lng=120.6180')->assertOk()
+            ->assertSee('No rooms within 1.5 km of Ambiong yet.');
+    }
 }

@@ -10,6 +10,10 @@
             autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-{{ $uid = substr(md5($action . ($stacked ?? '')), 0, 6) }}" data-suggest="{{ route('rooms.suggest') }}">
             <ul class="suggest" id="suggest-{{ $uid }}" role="listbox" aria-label="Suggestions" hidden></ul></span>
     </label>
+    {{-- "Near a place" picked from the live search (kept when other filters change). --}}
+    <input type="hidden" name="near" value="{{ $filters->near }}" data-near>
+    <input type="hidden" name="near_lat" value="{{ $filters->nearLat }}" data-near>
+    <input type="hidden" name="near_lng" value="{{ $filters->nearLng }}" data-near>
 
     <label class="f-field">
         <span class="f-label">Location</span>

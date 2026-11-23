@@ -46,6 +46,19 @@ class RoomFilters
 
     public ?string $type = null;
 
+    /** "Near a place": a street or barangay picked from the live search (its name and map point). */
+    public ?string $near = null;
+
+    public ?float $nearLat = null;
+
+    public ?float $nearLng = null;
+
+    /** How far from that place a room may be (km). */
+    public const NEAR_KM = 1.5;
+
+    /** Baguio and its edges; a point outside is ignored. */
+    private const BOUNDS = ['lat' => [16.30, 16.50], 'lng' => [120.50, 120.70]];
+
     /**
      * Everything a public room list needs, shared by the home page and /rooms:
      *   filters  = the filters read from the address bar
@@ -158,6 +171,17 @@ class RoomFilters
 
         $type = self::text($request->query('type'));
         $f->type = isset(self::TYPES[$type]) ? $type : null;
+
+        // Near a place (from the live search): both numbers must be real coordinates inside Baguio.
+        $lat = self::text($request->query('near_lat'));
+        $lng = self::text($request->query('near_lng'));
+        if (is_numeric($lat) && is_numeric($lng)
+            && $lat >= self::BOUNDS['lat'][0] && $lat <= self::BOUNDS['lat'][1]
+            && $lng >= self::BOUNDS['lng'][0] && $lng <= self::BOUNDS['lng'][1]) {
+            $f->nearLat = round((float) $lat, 5);
+            $f->nearLng = round((float) $lng, 5);
+            $f->near = mb_substr(trim(self::text($request->query('near'))), 0, 80) ?: 'the place you picked';
+        }
 
         return $f;
     }
@@ -299,9 +323,30 @@ class RoomFilters
             if ($this->max !== null && $rent > $this->max) {
                 return false;
             }
+            // Near a place: only pinned rooms within NEAR_KM of it.
+            if ($this->near !== null && (! $room->hasLocation() || $this->kmFrom($room) > self::NEAR_KM)) {
+                return false;
+            }
 
             return true;
         })->values();
+    }
+
+    /** Straight-line distance (km) from the "near" place to a pinned room. */
+    public function kmFrom(Room $room): float
+    {
+        $rad = M_PI / 180;
+        $dLat = ((float) $room->latitude - $this->nearLat) * $rad;
+        $dLng = ((float) $room->longitude - $this->nearLng) * $rad;
+        $a = sin($dLat / 2) ** 2 + cos($this->nearLat * $rad) * cos((float) $room->latitude * $rad) * sin($dLng / 2) ** 2;
+
+        return 6371 * 2 * asin(min(1, sqrt($a)));
+    }
+
+    /** The "near" place for the map: ['name', 'lat', 'lng', 'km'], or null. */
+    public function nearPoint(): ?array
+    {
+        return $this->near === null ? null : ['name' => $this->near, 'lat' => $this->nearLat, 'lng' => $this->nearLng, 'km' => self::NEAR_KM];
     }
 
     /** Adds the keyword part to a room query (name or address contains the text, any capitals). */
@@ -317,7 +362,7 @@ class RoomFilters
 
     public function isActive(): bool
     {
-        return $this->name !== '' || $this->area !== null || $this->min !== null || $this->max !== null || $this->type !== null;
+        return $this->name !== '' || $this->area !== null || $this->min !== null || $this->max !== null || $this->type !== null || $this->near !== null;
     }
 
     /** The filters as query-string values (empty ones left out), e.g. for "See all" links. */
@@ -329,6 +374,9 @@ class RoomFilters
             'min' => $this->min,
             'max' => $this->max,
             'type' => $this->type,
+            'near' => $this->near,
+            'near_lat' => $this->nearLat,
+            'near_lng' => $this->nearLng,
         ], fn ($v) => $v !== null && $v !== '');
     }
 
@@ -356,6 +404,9 @@ class RoomFilters
         }
         if ($this->type !== null) {
             $chips[] = [self::TYPES[$this->type][0], array_diff_key($q, ['type' => 1])];
+        }
+        if ($this->near !== null) {
+            $chips[] = ['Near ' . $this->near, array_diff_key($q, ['near' => 1, 'near_lat' => 1, 'near_lng' => 1])];
         }
 
         return $chips;

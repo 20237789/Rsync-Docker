@@ -72,13 +72,30 @@ export function initBrowseMap(el, rooms, opts) {
         const label = peso(cheapest.price) + (list.length > 1 ? ` <small>+${list.length - 1}</small>` : '');
         const icon = L.divIcon({ className: 'price-pin', html: `<span>${label}</span>`, iconSize: null, iconAnchor: [0, 0] });
         const names = list.map(r => r.name).join(', ');
-        const marker = L.marker(ll, { icon, title: names, alt: names, riseOnHover: true }).addTo(map);
-        marker.bindPopup(popupHtml(list, opts), { maxWidth: 300, minWidth: 240, autoPanPadding: [20, 20], className: 'room-pop' });
+        // No `title`: the browser's own name tooltip would cover the real preview below.
+        const marker = L.marker(ll, { icon, alt: names, riseOnHover: true, keyboard: true }).addTo(map);
+        marker.bindPopup(popupHtml(list, opts), { maxWidth: 300, minWidth: 240, autoPanPadding: [20, 20], className: 'room-pop', autoClose: true, offset: [0, -38] });   // opens just above the price label, not over it
+        hoverPreview(marker);
         list.forEach(r => byRoom.set(String(r.id), marker));
     });
 
+    // "Near a place" from the live search: mark the place and the area that counts as near.
+    const near = opts.near && isFinite(opts.near.lat) && isFinite(opts.near.lng) ? opts.near : null;
+    if (near) {
+        const at = [Number(near.lat), Number(near.lng)];
+        L.circle(at, { radius: Number(near.km || 1.5) * 1000, color: '#e8a020', weight: 2, fillColor: '#e8a020', fillOpacity: 0.08, interactive: false }).addTo(map);
+        L.marker(at, { icon: L.divIcon({ className: 'near-pin', html: `<span><i class="bx bxs-map" aria-hidden="true"></i>${esc(near.name)}</span>`, iconSize: null, iconAnchor: [0, 0] }), keyboard: false, interactive: false }).addTo(map);
+    }
+
     // Show every pin (or Baguio when there are none).
     const fit = () => {
+        if (near) {   // the place and everything near it
+            const c = L.circle([Number(near.lat), Number(near.lng)], { radius: Number(near.km || 1.5) * 1000 }).addTo(map);
+            const b = c.getBounds();
+            map.removeLayer(c);
+            map.fitBounds(b, { paddingTopLeft: [24 + coverLeft(), 24], paddingBottomRight: [24, 24], maxZoom: 16 });
+            return;
+        }
         if (points.length === 1) {
             map.setView(points[0], 16);
             map.panBy([-coverLeft() / 2, 0], { animate: false });   // into the middle of the part you can see
@@ -117,6 +134,32 @@ export function initBrowseMap(el, rooms, opts) {
             if (fitLater && el.clientHeight > 0) { fitLater = false; fit(); }
         },
     };
+}
+
+// Hovering a price pin shows the room preview (photo, price, View / Apply) right away, without a click.
+// The preview stays while the pointer moves onto it, and closes shortly after the pointer leaves both.
+// Keyboard: focusing the pin opens it too; a click / tap / Enter still works as before.
+function hoverPreview(marker) {
+    let closeTimer = null;
+    const stay = () => clearTimeout(closeTimer);
+    const leave = () => { clearTimeout(closeTimer); closeTimer = setTimeout(() => marker.closePopup(), 250); };
+    const canHover = window.matchMedia('(hover: hover)').matches;
+    if (canHover) {
+        marker.on('mouseover', () => { stay(); if (!marker.isPopupOpen()) marker.openPopup(); });
+        marker.on('mouseout', leave);
+    }
+    marker.on('popupopen', e => {
+        const node = e.popup.getElement();
+        if (!node || node.dataset.hoverBound) return;
+        node.dataset.hoverBound = '1';
+        node.addEventListener('mouseenter', stay);
+        node.addEventListener('mouseleave', () => { if (canHover) leave(); });
+    });
+    marker.on('add', () => {
+        const el = marker.getElement();
+        el?.addEventListener('focus', () => { if (!marker.isPopupOpen()) marker.openPopup(); });
+    });
+    if (marker.getElement()) marker.fire('add');
 }
 
 function popupHtml(list, { roomUrl, canApply }) {

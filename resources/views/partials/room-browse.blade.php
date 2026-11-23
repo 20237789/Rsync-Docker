@@ -55,7 +55,11 @@
                 <div class="empty">
                     @if ($filters->isActive())
                         <h3>No rooms found.</h3>
-                        <p>Nothing matches all of your filters. Try a higher budget, “Any location” or “Any room type”.</p>
+                        @if ($filters->near !== null)
+                            <p>No rooms within {{ \App\Support\RoomFilters::NEAR_KM }} km of {{ $filters->near }} yet. Try a nearby place, or remove “Near {{ $filters->near }}”.</p>
+                        @else
+                            <p>Nothing matches all of your filters. Try a higher budget, “Any location” or “Any room type”.</p>
+                        @endif
                         <a class="empty-btn" href="{{ $baseUrl }}">Clear filters and see all rooms</a>
                     @else
                         <h3>No rooms listed yet.</h3>
@@ -79,8 +83,10 @@
 
         @if ($hasPins)
             <div class="browse-map" id="map">
-                <div id="rooms-map" data-rooms='@json($mapRooms)' role="region" aria-label="Map of the rooms"></div>
-                @if ($mapRooms->isEmpty() && $total > 0)
+                <div id="rooms-map" data-rooms='@json($mapRooms)' data-near='@json($filters->nearPoint())' role="region" aria-label="Map of the rooms"></div>
+                @if ($filters->near !== null && $total === 0)
+                    <p class="map-note">No rooms within {{ \App\Support\RoomFilters::NEAR_KM }} km of {{ $filters->near }} yet.</p>
+                @elseif ($mapRooms->isEmpty() && $total > 0)
                     <p class="map-note">None of these rooms has a map pin yet.</p>
                 @endif
             </div>
