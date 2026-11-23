@@ -23,6 +23,11 @@
 @endphp
 @if ($loginPhoto)
     @section('photo', $loginPhoto)
+@else
+    {{-- Start the default photo (set in auth.css) together with the CSS instead of after it. --}}
+    @push('head')
+<link rel="preload" as="image" href="https://images.unsplash.com/photo-1505691938895-1758d7feb511?auto=format&amp;w=1600&amp;q=80">
+    @endpush
 @endif
 @section('photo_only', '1')
 

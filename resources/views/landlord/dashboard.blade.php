@@ -7,8 +7,7 @@
 @endpush
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500'])
 @endsection
 
 {{-- Addresses the page script talks to (the old page posted everything to itself). --}}
@@ -63,7 +62,7 @@ data-url-reject="{{ route('landlord.applications.reject') }}"
             <td>
                 @if ($row->images->isNotEmpty())
                 <div class="img-strip">
-                    @foreach ($row->images as $img)<img src="{{ \App\Support\RoomPhotos::url($img->filename) }}" onerror="this.style.display='none'" title="{{ $img->sort_order == 0 ? 'Cover' : 'Image ' . ($img->sort_order + 1) }}">@endforeach
+                    @foreach ($row->images as $img)<img src="{{ \App\Support\RoomPhotos::url($img->filename) }}" alt="" loading="lazy" decoding="async" width="38" height="38" onerror="this.style.display='none'" title="{{ $img->sort_order == 0 ? 'Cover' : 'Image ' . ($img->sort_order + 1) }}">@endforeach
                 </div>
                 @else<span class="no-img">No images</span>@endif
             </td>

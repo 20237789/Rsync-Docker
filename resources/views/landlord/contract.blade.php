@@ -3,7 +3,7 @@
 @section('title', 'Contract format · RSYNC')
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500', 'icons' => false])
 @endsection
 
 @section('content')

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\RoomFilters;
 use App\Models\ContractTemplate;
 use App\Models\Room;
 use App\Models\RoomApplication;
@@ -129,6 +130,7 @@ class LandlordTenantController extends Controller
         // Same rule as before: any tenant left → Occupied, nobody left → Available.
         $remaining = Tenancy::where('room_id', $tenancy->room_id)->where('status', 'Active')->count();
         Room::whereKey($tenancy->room_id)->update(['status' => $remaining > 0 ? 'Occupied' : 'Available']);
+        RoomFilters::forgetListed();   // a mass update fires no model events
 
         return response()->json(['status' => 'removed']);
     }

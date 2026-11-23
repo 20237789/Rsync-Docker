@@ -3,9 +3,9 @@
 namespace App\Support;
 
 use App\Models\Room;
-use App\Support\RoomPhotos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The room filters of the public pages (home page and /rooms): keyword, location, budget and room type.
@@ -27,6 +27,11 @@ class RoomFilters
         'small' => ['Shared by 3–4', 3, 4],
         'big' => ['Bed space (5 or more)', 5, null],
     ];
+
+    /** Cache key and lifetime (seconds) of the listed rooms, see listed(). */
+    public const LISTED_CACHE_KEY = 'rooms:listed';
+
+    public const LISTED_CACHE_TTL = 60;
 
     /** Highest budget we accept; anything above is treated as "no limit". */
     private const MAX_PESOS = 1_000_000;
@@ -50,13 +55,14 @@ class RoomFilters
      */
     public static function browse(Request $request): array
     {
-        $listed = Room::withListingInfo()->withOpenSlots()->orderByDesc('created_at')->orderByDesc('room_id')->get();
+        $listed = self::listed();
         $areas = self::areas($listed);
         $filters = self::fromRequest($request, array_keys($areas));
 
         $rooms = $filters->name === ''
             ? $listed
-            : $filters->applyKeyword(Room::withListingInfo()->withOpenSlots())->orderByDesc('created_at')->orderByDesc('room_id')->get();
+            // The keyword stays in SQL (same LIKE as before); only the matching ids are read.
+            : $listed->whereIn('room_id', $filters->applyKeyword(Room::query())->pluck('room_id')->all())->values();
 
         return [
             'filters' => $filters,
@@ -64,6 +70,26 @@ class RoomFilters
             'rooms' => $filters->apply($rooms),
             'hasPins' => $listed->contains(fn (Room $r) => $r->hasLocation()),
         ];
+    }
+
+    /**
+     * Every listed room (a free slot, newest first) with its listing info (current_occupants, cover_image).
+     * The home page, /rooms, the live search and the login page all read this one list, so it is
+     * cached for LISTED_CACHE_TTL seconds as plain rows; saving or deleting a room, a photo or a
+     * tenancy clears it (AppServiceProvider). With CACHE_STORE=file these pages need no query at all.
+     */
+    public static function listed(): Collection
+    {
+        $rows = Cache::remember(self::LISTED_CACHE_KEY, self::LISTED_CACHE_TTL, fn () => Room::withListingInfo()->withOpenSlots()
+            ->orderByDesc('created_at')->orderByDesc('room_id')
+            ->toBase()->get()->map(fn ($row) => (array) $row)->all());
+
+        return Room::hydrate($rows);
+    }
+
+    public static function forgetListed(): void
+    {
+        Cache::forget(self::LISTED_CACHE_KEY);
     }
 
     /**
@@ -93,7 +119,7 @@ class RoomFilters
             $found[$type . '|' . $lower] = [$rank, ['type' => $type, 'label' => $label, 'sub' => $sub, 'url' => $url]];
         };
 
-        foreach (Room::withOpenSlots()->orderBy('room_name')->get(['room_id', 'room_name', 'address']) as $room) {
+        foreach (self::listed()->sortBy('room_name', SORT_STRING) as $room) {
             $area = self::areaOf($room->address);
             $add('room', (string) $room->room_name, $area, route('rooms.show', $room->room_id));
             if ($area) {
@@ -205,7 +231,7 @@ class RoomFilters
      */
     public static function stats(): array
     {
-        $rooms = Room::withOpenSlots()->get();
+        $rooms = self::listed();
 
         return [
             'rooms' => $rooms->count(),

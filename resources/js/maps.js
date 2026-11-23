@@ -124,7 +124,7 @@ function popupHtml(list, { roomUrl, canApply }) {
         const url = `${esc(roomUrl)}/${encodeURIComponent(r.id)}`;
         return `
         <div class="map-pop">
-            ${r.image ? `<a href="${url}" tabindex="-1"><img src="${esc(r.image)}" alt=""></a>` : '<div class="map-pop-noimg"></div>'}
+            ${r.image ? `<a href="${url}" tabindex="-1"><img src="${esc(r.image)}" alt="" loading="lazy" decoding="async"></a>` : '<div class="map-pop-noimg"></div>'}
             <div class="map-pop-body">
                 <a class="map-pop-name" href="${url}">${esc(r.name)}</a>
                 ${r.area ? `<div class="map-pop-meta">${esc(r.area)}</div>` : ''}

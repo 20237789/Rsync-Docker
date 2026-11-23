@@ -3,12 +3,17 @@
 // requests carry Laravel's CSRF token, and names/emails are escaped before they are shown.
 
 import { createPicker } from './maps.js';
+import { shrinkInput, submitAfterShrinking } from './image-shrink.js';
 
 const page = document.body.dataset;
 
 // Pin pickers inside the Add Room and Edit Room windows (null if the map library could not load).
 const addPicker = createPicker(document.querySelector('#addModal [data-picker]'));
 const editPicker = createPicker(document.querySelector('#editModal [data-picker]'));
+
+// Photos are made smaller in the browser before upload (see image-shrink.js).
+submitAfterShrinking(document.querySelector('#addModal form'));
+submitAfterShrinking(document.getElementById('editForm'));
 
 window.openAdd = function () {
     document.getElementById('addModal').classList.add('show');
@@ -94,6 +99,7 @@ function renderExistingImages(imgs, roomId) {
             item.id = 'eimg_' + img.image_id;
 
             const im = document.createElement('img');
+            im.decoding = 'async';
             im.src = page.imagesUrl + '/' + img.filename;
             im.onerror = () => { im.src = 'https://placehold.co/76x76?text=?'; };
 
@@ -165,6 +171,7 @@ function makeSlot(gridId, i, isCover) {
     inp.type = 'file'; inp.name = 'images[]'; inp.id = gridId + '_s' + i; inp.accept = 'image/*';
     inp.addEventListener('change', function () {
         if (this.files[0]) {
+            shrinkInput(this);
             const r = new FileReader();
             r.onload = e => {
                 lbl.classList.add('filled');

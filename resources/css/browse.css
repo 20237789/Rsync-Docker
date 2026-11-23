@@ -179,3 +179,10 @@
 /* The home search card scrolls on short screens; let the open list hang outside it instead of being cut off. */
 .search-card:has(.suggest:not([hidden])){overflow:visible;}
 @media (min-width:761px){ .suggest{right:auto;min-width:100%;width:max-content;max-width:min(420px,90vw);} }
+
+/* Previous / Next under the room cards on /rooms (partials/pagination) */
+.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:24px 0 8px;}
+.pager-btn{display:inline-flex;align-items:center;height:40px;padding:0 18px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:14px;font-weight:500;color:var(--ink);text-decoration:none;transition:.15s;}
+a.pager-btn:hover{border-color:var(--ink);}
+.pager-btn.is-off{color:var(--ink3);opacity:.6;}
+.pager-info{font-size:14px;color:var(--ink3);}

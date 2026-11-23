@@ -2,7 +2,7 @@
     Room results: cards on the left, a map that stays in view on the right (home page and /rooms).
     On phones and tablets a List / Map switch shows one or the other.
 
-    $cards    = the rooms to show as cards        $total   = how many rooms match the filters
+    $cards    = the rooms to show as cards (a collection, or a paginator on /rooms)   $total = how many rooms match the filters
     $filters  = App\Support\RoomFilters           $mapRooms = pins (RoomFilters::mapPins)
     $hasPins  = any listed room has a pin (no pins at all = no map)
     $baseUrl  = this page without filters ("Clear filters")
@@ -11,7 +11,7 @@
 @php
     $user = auth()->user();
     // A tenant who already rents a room can't apply for another; landlords and admins don't apply at all.
-    $canApply = ! $user || ($user->role === 'tenant' && ! $user->activeTenancy());
+    $canApply = ! $user || ($user->role === 'tenant' && ! $user->tenancies()->where('status', 'Active')->exists());
     $chips = $filters->chips();
     $noun = fn (int $n) => $n === 1 ? 'room' : 'rooms';
 @endphp
@@ -68,6 +68,9 @@
                         @include('partials.room-card', ['r' => $r, 'withApply' => $canApply])
                     @endforeach
                 </div>
+                @if ($cards instanceof \Illuminate\Contracts\Pagination\Paginator)
+                    {{ $cards->links('partials.pagination') }}
+                @endif
                 @if (isset($moreUrl) && $cards->count() < $total)
                     <a class="more-link" href="{{ $moreUrl }}">See all {{ $total }} {{ $noun($total) }} <i class="bx bx-right-arrow-alt" aria-hidden="true"></i></a>
                 @endif

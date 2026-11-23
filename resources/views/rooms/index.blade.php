@@ -9,8 +9,7 @@
 @endif
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;700'])
 @endsection
 
 @section('content')
@@ -27,7 +26,6 @@
 </header>
 
 @include('partials.room-browse', [
-    'cards' => $rooms,
     'baseUrl' => route('rooms.index'),
 ])
 

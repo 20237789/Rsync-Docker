@@ -9,8 +9,7 @@
 @endif
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Inter:wght@400;500;600;700;800'])
 @endsection
 
 {{-- Values the page script needs (room_detail.php printed them into its <script> with PHP). --}}
@@ -57,7 +56,7 @@ data-dashboard-url="{{ route('tenant.dashboard') }}"
             @if ($images->count() > 1)
             <div class="gallery-thumbs" id="thumbs">
                 @foreach ($images as $i => $img)
-                    <img src="{{ \App\Support\RoomPhotos::url($img->filename) }}"
+                    <img src="{{ \App\Support\RoomPhotos::url($img->filename) }}" alt="" loading="lazy" decoding="async" width="72" height="56"
                          class="{{ $i === 0 ? 'active' : '' }}"
                          onclick="switchImg(this, this.src, {{ $i }})"
                          onerror="this.style.display='none'">
@@ -123,10 +122,10 @@ data-dashboard-url="{{ route('tenant.dashboard') }}"
                 @endif
 
                     @if (auth()->user()?->role === 'tenant')
-                    @php $myStay = auth()->user()->activeTenancy(); @endphp
-                    @if ($myStay)
+                    @php $myRoomId = auth()->user()->tenancies()->where('status', 'Active')->value('room_id'); @endphp
+                    @if ($myRoomId !== null)
                         {{-- Business rule: a tenant rents one room at a time. --}}
-                        <button class="cta-btn" style="background:#9ca3af;cursor:not-allowed" disabled>{{ $myStay->room_id === $room->room_id ? 'You live here' : 'You already have a room' }}</button>
+                        <button class="cta-btn" style="background:#9ca3af;cursor:not-allowed" disabled>{{ (int) $myRoomId === $room->room_id ? 'You live here' : 'You already have a room' }}</button>
                     @elseif (!$full)
                         <button class="cta-btn" onclick="applyForRoom({{ $room->room_id }}, this.dataset.name)" data-name="{{ $room->room_name }}">Apply Now</button>
                     @else

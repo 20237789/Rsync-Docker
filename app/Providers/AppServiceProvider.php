@@ -2,7 +2,13 @@
 
 namespace App\Providers;
 
+use Illuminate\Support\Facades\DB;
+use App\Database\PostgresConnector;
 use App\Mail\BrevoTransport;
+use App\Models\Room;
+use App\Models\RoomImage;
+use App\Models\Tenancy;
+use App\Support\RoomFilters;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -14,7 +20,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Postgres: timezone + search_path in one statement per connection (fewer round trips to Supabase).
+        $this->app->bind('db.connector.pgsql', PostgresConnector::class);
     }
 
     /**
@@ -23,11 +30,19 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // MAIL_MAILER=brevo sends email through Brevo's web API (see App\Mail\BrevoTransport).
-        Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key')));
+        Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key'), (int) config('services.brevo.timeout', 10)));
 
         // On the live site every link must be https:// (Render serves the app over HTTPS only).
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
+        }
+
+        // The public room list is cached for a minute (RoomFilters::listed()); any change to a room,
+        // its photos or its tenants shows up at once.
+        foreach ([Room::class, RoomImage::class, Tenancy::class] as $model) {
+            // Inside a DB transaction, clear only after it commits, so no request re-caches the old rows meanwhile.
+            $model::saved(fn () => DB::afterCommit(fn () => RoomFilters::forgetListed()));
+            $model::deleted(fn () => DB::afterCommit(fn () => RoomFilters::forgetListed()));
         }
     }
 }

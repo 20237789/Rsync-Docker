@@ -19,8 +19,11 @@ use App\Http\Controllers\RoomApplicationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TenantDashboardController;
 use App\Http\Controllers\TenantRequestController;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /*
 | RSYNC routes. Each legacy .php page gets a route as it is migrated.
@@ -29,7 +32,9 @@ use Illuminate\Support\Facades\Route;
 // Public pages (index.php, rooms.php, room_detail.php)
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/rooms', [RoomController::class, 'index'])->name('rooms.index');
-Route::get('/rooms/suggest', [RoomController::class, 'suggest'])->middleware('throttle:120,1')->name('rooms.suggest');   // before /rooms/{id}
+// Live search (every keystroke): no session, so no session read/write per key; throttled per IP.
+Route::get('/rooms/suggest', [RoomController::class, 'suggest'])->middleware('throttle:120,1')->name('rooms.suggest')   // before /rooms/{id}
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class]);
 Route::get('/rooms/{id}', [RoomController::class, 'show'])->name('rooms.show');
 Route::post('/rooms/apply', [RoomApplicationController::class, 'store'])->middleware('throttle:20,1')->name('rooms.apply');
 

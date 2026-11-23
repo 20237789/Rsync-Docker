@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\Pages;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\Tenancy;
@@ -19,6 +20,9 @@ use Illuminate\Validation\Rule;
  */
 class AdminFinanceController extends Controller
 {
+    /** Rows per page in Tenant Transactions. */
+    public const PER_PAGE = 25;
+
     public function index(Request $request)
     {
         // A. One row per running contract: the room's monthly rent and what that tenant has paid.
@@ -27,27 +31,31 @@ class AdminFinanceController extends Controller
             ->orderBy('tenant_id')
             ->get();
 
-        $paid = Payment::where('status', 'Verified')->whereIn('user_id', $contracts->pluck('user_id'))
-            ->selectRaw('user_id, SUM(amount) AS total')->groupBy('user_id')->pluck('total', 'user_id');
-        $waiting = Payment::where('status', 'Pending')->whereIn('user_id', $contracts->pluck('user_id'))
-            ->selectRaw('user_id, SUM(amount) AS total')->groupBy('user_id')->pluck('total', 'user_id');
+        // Verified and Pending totals per tenant in one query.
+        $sums = Payment::toBase()->whereIn('user_id', $contracts->pluck('user_id'))
+            ->selectRaw("user_id, SUM(CASE WHEN status = 'Verified' THEN amount ELSE 0 END) AS paid, SUM(CASE WHEN status = 'Pending' THEN amount ELSE 0 END) AS waiting")
+            ->groupBy('user_id')->get()->keyBy('user_id');
 
         $rows = $contracts->map(fn ($c) => [
             'tenant' => $c->user?->name ?? '—',
             'room' => $c->room?->room_name ?? '—',
             'rent' => (float) ($c->room?->price ?? 0),
-            'paid' => (float) ($paid[$c->user_id] ?? 0),
-            'waiting' => (float) ($waiting[$c->user_id] ?? 0),
+            'paid' => (float) ($sums[$c->user_id]->paid ?? 0),
+            'waiting' => (float) ($sums[$c->user_id]->waiting ?? 0),
         ]);
 
         // Monthly Income Summary + pie chart (verified payments of this year).
         $monthly = Payment::monthlyVerifiedTotals();
 
-        // B. Tenant Transactions: all of them, newest first.
+        // B. Tenant Transactions: newest first, a page at a time.
         $transactions = Transaction::with('user:user_id,name')
             ->orderByDesc('date')
             ->orderByDesc('transaction_id')
-            ->get();
+            ->simplePaginate(self::PER_PAGE)->withQueryString()->fragment('transactions');
+
+        if ($to = Pages::outOfRange($transactions)) {
+            return redirect($to);
+        }
 
         $msg = $request->session()->pull('msg');
         $isErr = $msg && str_starts_with($msg, 'err:');
@@ -119,6 +127,6 @@ class AdminFinanceController extends Controller
 
     private function back(string $msg): RedirectResponse
     {
-        return redirect()->route('admin.finance')->with('msg', $msg);
+        return redirect()->to(Pages::backTo('admin.finance'))->with('msg', $msg);
     }
 }

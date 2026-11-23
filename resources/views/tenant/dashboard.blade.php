@@ -3,10 +3,7 @@
 @section('title', 'My room · RSYNC')
 
 @section('fonts')
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Syne:wght@800&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Archivo:wdth,wght@62..125,100..900&family=Syne:wght@800'])
 @endsection
 
 @push('head')
@@ -343,7 +340,7 @@
                 <article class="card room-card">
                     <div class="room-card-media">
                         @if ($app->cover_image)
-                            <img src="{{ \App\Support\RoomPhotos::url($app->cover_image) }}" alt="" class="room-card-img" loading="lazy" onerror="this.remove()">
+                            <img src="{{ \App\Support\RoomPhotos::url($app->cover_image) }}" alt="" class="room-card-img" loading="lazy" decoding="async" width="400" height="250" onerror="this.remove()">
                         @endif
                         <i class="bx bx-image" aria-hidden="true"></i>
                     </div>

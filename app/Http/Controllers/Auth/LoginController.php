@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
+use function Illuminate\Support\defer;
+
 /**
  * Replaces login.php, logout.php and oopPHP::login().
  */
@@ -51,8 +53,9 @@ class LoginController extends Controller
 
         // Email verification (new feature): unverified users may log in and look around,
         // but get a fresh link (at most once every 10 minutes) and a reminder banner.
+        // The email is sent after the response, so a slow mail server never delays the login.
         if (! $user->hasVerifiedEmail() && Cache::add('verify-link-sent:' . $user->user_id, true, now()->addMinutes(10))) {
-            $user->sendEmailVerificationNotification();
+            defer(fn () => rescue(fn () => $user->sendEmailVerificationNotification()));   // a mail error is logged
         }
 
         return redirect()->route($user->homeRoute());

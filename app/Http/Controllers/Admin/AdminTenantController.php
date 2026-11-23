@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\Pages;
 use App\Http\Controllers\Controller;
 use App\Models\Tenancy;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -17,24 +21,40 @@ use Illuminate\Validation\Rule;
  */
 class AdminTenantController extends Controller
 {
+    /** Rows per page in the Tenant Details and Contract Details tables. */
+    public const PER_PAGE = 25;
+
     public function index(Request $request)
     {
         $today = now()->toDateString();
 
-        // A. Tenant Details: every user with the tenant role, with the room(s) they rent right now.
-        $tenants = User::where('role', 'tenant')
-            ->with(['tenancies' => fn ($q) => $q->where('status', 'Active')->with('room:room_id,room_name')])
-            ->orderBy('user_id')
-            ->get();
+        // C + D work on contracts that are still running (the C select lists all of them).
+        $active = Tenancy::where('status', 'Active')->orderByDesc('start_date')->orderByDesc('tenant_id')->get();
 
-        // B. Contract Details: every contract, newest first.
-        $contracts = Tenancy::with(['user:user_id,name', 'room:room_id,room_name'])
-            ->orderByDesc('start_date')
-            ->orderByDesc('tenant_id')
-            ->get();
+        // B. Contract Details: every contract, newest first, a page at a time.
+        $contracts = Tenancy::orderByDesc('start_date')->orderByDesc('tenant_id')
+            ->simplePaginate(self::PER_PAGE, pageName: 'contracts_page')->withQueryString()->fragment('contracts');
 
-        // C + D work on contracts that are still running.
-        $active = $contracts->where('status', 'Active')->values();
+        // Names for both lists in two queries (users, rooms) instead of four.
+        (new EloquentCollection([...$active, ...$contracts->items()]))->load(['user:user_id,name', 'room:room_id,room_name']);
+
+        // A. Tenant Details: users with the tenant role, a page at a time, with the room(s) they rent right now (from $active).
+        $tenants = User::where('role', 'tenant')->orderBy('user_id')
+            ->paginate(self::PER_PAGE, pageName: 'tenants_page')->withQueryString()->fragment('tenants');
+        $renting = $active->groupBy('user_id');
+        foreach ($tenants as $t) {
+            $t->setRelation('tenancies', $renting->get($t->user_id, collect()));
+        }
+
+        // D. Update Tenant Status: the running contracts, a page at a time (no extra query).
+        $page = Paginator::resolveCurrentPage('status_page');
+        $statusRows = (new LengthAwarePaginator($active->forPage($page, self::PER_PAGE)->values(), $active->count(), self::PER_PAGE, $page, [
+            'path' => $request->url(), 'pageName' => 'status_page', 'query' => $request->query(), 'fragment' => 'tenant-status',
+        ]));
+
+        if ($to = Pages::outOfRange($tenants, $contracts, $statusRows)) {
+            return redirect($to);
+        }
 
         $msg = $request->session()->pull('msg');
         $isErr = $msg && str_starts_with($msg, 'err:');
@@ -43,6 +63,7 @@ class AdminTenantController extends Controller
             'tenants' => $tenants,
             'contracts' => $contracts,
             'active' => $active,
+            'statusRows' => $statusRows,
             'today' => $today,
             'statuses' => Tenancy::PAYMENT_STATUSES,
             'msg' => $isErr ? substr($msg, 4) : $msg,
@@ -107,6 +128,6 @@ class AdminTenantController extends Controller
 
     private function back(string $msg): RedirectResponse
     {
-        return redirect()->route('admin.tenants')->with('msg', $msg);
+        return redirect()->to(Pages::backTo('admin.tenants'))->with('msg', $msg);
     }
 }

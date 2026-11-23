@@ -20,7 +20,8 @@ class BrevoTransport extends AbstractTransport
 {
     private const ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 
-    public function __construct(private readonly string $apiKey)
+    /** $timeout = seconds to wait for Brevo (BREVO_TIMEOUT, default 10; was a fixed 20). */
+    public function __construct(private readonly string $apiKey, private readonly int $timeout = 10)
     {
         parent::__construct();
     }
@@ -50,7 +51,8 @@ class BrevoTransport extends AbstractTransport
             'textContent' => $email->getTextBody(),
         ]);
 
-        $response = Http::timeout(20)
+        $response = Http::timeout($this->timeout)
+            ->connectTimeout(min(5, $this->timeout))
             ->acceptJson()
             ->withHeaders(['api-key' => $this->apiKey])
             ->post(self::ENDPOINT, $payload);

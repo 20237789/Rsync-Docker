@@ -89,10 +89,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--ink);min-
     .page-login .photo-stats dt{font-size:24px;}
     .page-login .photo-stats dd{font-size:14px;}
 }
-.page-login .left{background-image:url('https://images.unsplash.com/photo-1505691938895-1758d7feb511');}
+.page-login .left{background-image:url('https://images.unsplash.com/photo-1505691938895-1758d7feb511?auto=format&w=1600&q=80');}
 
 /* registration.php */
-.page-register .left{background-image:url('https://media.architecturaldigest.com/photos/63345d8c5e811ad45ceaace4/16:9/w_2560%2Cc_limit/Sleeping%2520Porch_Boggy%2520Slough_Sandersarchitecture.jpg');}
+.page-register .left{background-image:url('https://media.architecturaldigest.com/photos/63345d8c5e811ad45ceaace4/16:9/w_1600%2Cc_limit/Sleeping%2520Porch_Boggy%2520Slough_Sandersarchitecture.jpg');}
 .page-register .left::after{background:rgba(10,10,15,.48);}
 .page-register .right{overflow-y:auto;}
 .page-register .box{padding:36px;}

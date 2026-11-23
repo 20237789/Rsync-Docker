@@ -91,3 +91,10 @@ td.muted{padding:24px 16px;}
 /* Contract acceptance (Tenants & Contracts) */
 .badge-accepted{background:rgba(5,150,105,.12);color:var(--green);}
 .badge-waiting{background:rgba(245,158,11,.12);color:#92400e;}
+
+/* Previous / Next under a paged table (partials/pagination) */
+.pager{display:flex;align-items:center;justify-content:center;gap:12px;padding:16px 24px;border-top:1px solid var(--border);}
+.pager-btn{display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--border);border-radius:9px;font-size:13px;font-weight:500;color:var(--ink);text-decoration:none;transition:.15s;}
+a.pager-btn:hover{background:rgba(0,0,0,.04);}
+.pager-btn.is-off{color:var(--ink3);opacity:.6;}
+.pager-info{font-size:13px;color:var(--ink3);}
