@@ -83,9 +83,10 @@ class TenantDashboardTest extends TestCase
         $this->actingAs($me)->get('/tenant/dashboard')
             ->assertSeeInOrder(['Room C', 'Room B', 'Room A'])
             ->assertSee('Applied:</strong> May 03, 2026 at 04:45 PM', false)
-            ->assertSee('⏳ Waiting for landlord approval')
-            ->assertSee('✓ Your application was verified! Proceed to booking.')
-            ->assertSee('✕ Your application was rejected. Try another room.')
+            // Plain words, no symbols: Waiting / Verified / Rejected.
+            ->assertSee("Waiting for the landlord's answer.", false)
+            ->assertSee('The landlord verified your application.')
+            ->assertSee('The landlord rejected this application.')
             ->assertSee('class="room-card-status pending"', false)
             ->assertSee(asset('images/a.jpg'), false)
             ->assertSee('₱2,000');

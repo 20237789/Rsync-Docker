@@ -32,7 +32,7 @@ class TenantDashboardController extends Controller
         $applications = RoomApplication::query()
             ->join('rooms', 'rooms.room_id', '=', 'applications.room_id')
             ->where('applications.user_id', $user->user_id)
-            ->select('applications.*', 'rooms.room_name', 'rooms.price', 'rooms.description')
+            ->select('applications.*', 'rooms.room_name', 'rooms.price', 'rooms.description', 'rooms.address')
             ->addSelect(['cover_image' => RoomImage::select('filename')
                 ->whereColumn('room_images.room_id', 'rooms.room_id')
                 ->orderBy('sort_order')
@@ -80,6 +80,8 @@ class TenantDashboardController extends Controller
             'payments' => $payments,
             'msg' => $isErr ? substr($msg, 4) : $msg,
             'isErr' => $isErr,
+            'slots' => \App\Support\ViewingTime::slots(),
+            'viewingReopen' => $request->session()->get('viewing_reopen'),   // a time that was refused: open its window again
         ]);
     }
 

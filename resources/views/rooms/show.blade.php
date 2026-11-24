@@ -113,7 +113,10 @@ data-dashboard-url="{{ route('tenant.dashboard') }}"
                         {{-- Business rule: a tenant rents one room at a time. --}}
                         <button class="cta-btn" style="background:#9ca3af;cursor:not-allowed" disabled>{{ (int) $myRoomId === $room->room_id ? 'You live here' : 'You already have a room' }}</button>
                     @elseif (!$full)
-                        <button class="cta-btn" onclick="applyForRoom({{ $room->room_id }}, this.dataset.name)" data-name="{{ $room->room_name }}">Apply Now</button>
+                        <button type="button" class="cta-btn" onclick="applyForRoom({{ $room->room_id }}, this.dataset.name, undefined, this.dataset.max)" data-name="{{ $room->room_name }}" data-max="{{ (int) $room->max_occupants }}">Apply Now</button>
+                        @push('dialogs')
+                            @include('partials.apply-dialog')
+                        @endpush
                     @else
                         <button class="cta-btn" style="background:#9ca3af;cursor:not-allowed" disabled>Room Full</button>
                     @endif
@@ -135,4 +138,5 @@ data-dashboard-url="{{ route('tenant.dashboard') }}"
 </div>
 
 <footer>© 2026 RSYNC · Baguio City</footer>
+@stack('dialogs')
 @endsection

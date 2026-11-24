@@ -23,7 +23,7 @@
     $lastPayment = $payments->first();
     $latestApp = $applications->first();
     $pendingApps = $applications->where('status', 'Pending')->count();
-    $badge = ['Pending' => 'badge-pend', 'In Progress' => 'badge-prog', 'Completed' => 'badge-av', 'Verified' => 'badge-av', 'Rejected' => 'badge-bad'];
+    $badge = ['Pending' => 'badge-pend', 'In Progress' => 'badge-prog', 'Completed' => 'badge-av', 'Verified' => 'badge-av', 'Rejected' => 'badge-bad', 'Cancelled' => 'badge-off'];
     $peso = fn ($v) => '₱' . number_format((float) $v, 2);
     $firstBooking = $bookings->first();
 @endphp
@@ -54,9 +54,9 @@
                         <i class="bx bx-file" aria-hidden="true"></i>
                         <span class="glance-text">
                             <strong>Applications</strong>
-                            <span>{{ $latestApp ? $latestApp->room_name : 'None sent' }}</span>
+                            <span>{{ $latestApp ? $latestApp->room_name . ($latestApp->isActive() && $latestApp->viewing_status === 'confirmed' && ! $latestApp->viewingIsPast() ? ' · viewing ' . $latestApp->viewing_at->format('M j, g:i A') : '') : 'None sent' }}</span>
                         </span>
-                        @if ($latestApp)<span class="badge {{ $badge[$latestApp->status] ?? '' }}">{{ $latestApp->status }}</span>@endif
+                        @if ($latestApp)<span class="badge {{ $badge[$latestApp->status] ?? '' }}">{{ \App\Models\RoomApplication::statusWord($latestApp->status) }}</span>@endif
                     </a>
                     </div>
                 </div>
@@ -179,7 +179,7 @@
                     <ul class="notice-list" id="notice-list" data-per-page="3">
                         @foreach ($notifications as $n)
                             <li class="{{ $n->read_at ? 'is-read' : 'is-new' }}">
-                                <a href="{{ route('contracts.show', (int) ($n->data['tenancy_id'] ?? 0)) }}">{{ $n->data['title'] ?? 'Contract notice' }}</a>@unless ($n->read_at)<span class="new-tag">New</span>@endunless
+                                <a href="{{ $n->data['url'] ?? route('contracts.show', (int) ($n->data['tenancy_id'] ?? 0)) }}">{{ $n->data['title'] ?? 'Contract notice' }}</a>@unless ($n->read_at)<span class="new-tag">New</span>@endunless
                                 <p>{{ $n->data['message'] ?? '' }}</p>
                                 <time datetime="{{ $n->created_at?->toIso8601String() }}">{{ $n->created_at?->format('M d, Y \a\t h:i A') }}</time>
                             </li>
@@ -337,7 +337,19 @@
         @else
             <div class="app-grid">
             @foreach ($applications as $app)
-                <article class="card room-card">
+                @php
+                    $open = $app->isActive();
+                    $plans = array_filter([
+                        $app->move_in_date ? 'Move in ' . $app->move_in_date->format('M j, Y') : null,
+                        $app->stayWords(),
+                        $app->peopleWords(),
+                        $app->contactPrefWord() ? 'Prefers ' . strtolower($app->contactPrefWord()) : null,
+                    ]);
+                    $when = $app->viewingWords();
+                    $pickData = 'data-t-pick="' . $app->application_id . '" data-room-name="' . e($app->room_name) . '"'
+                        . ($app->hasViewing() ? ' data-date="' . $app->viewing_at->format('Y-m-d') . '" data-time="' . $app->viewing_at->format('H:i') . '" data-current="' . e($when) . '"' : '');
+                @endphp
+                <article class="card room-card" id="application-{{ $app->application_id }}">
                     <div class="room-card-media">
                         @if ($app->cover_image)
                             <img src="{{ \App\Support\RoomPhotos::url($app->cover_image) }}" alt="" class="room-card-img" loading="lazy" decoding="async" width="400" height="250" onerror="this.remove()">
@@ -347,19 +359,70 @@
                     <div class="room-card-body">
                         <div class="room-card-head">
                             <h3 class="room-card-name">{{ $app->room_name }}</h3>
-                            <div class="room-card-status {{ strtolower((string) $app->status) }}">{{ $app->status }}</div>
+                            <div class="room-card-status {{ strtolower((string) $app->status) }}">{{ \App\Models\RoomApplication::statusWord($app->status) }}</div>
                         </div>
                         <div class="room-card-price">₱{{ number_format($app->price) }}<span>/month</span></div>
                         <div class="room-card-info">
                             <p class="room-card-desc">{{ $app->description }}</p>
                             <strong>Applied:</strong> {{ $app->applied_at?->format('M d, Y \a\t h:i A') ?? '—' }}
+                            @if ($open && $plans)<p class="app-plans">{{ implode(' · ', $plans) }}</p>@endif
                         </div>
+
+                        @if ($open)
+                            {{-- Seeing the room: who proposed which time, and what the tenant can do now. --}}
+                            @if (! $app->hasViewing())
+                                <div class="tv tv-none">
+                                    <p class="tv-title">No viewing time yet</p>
+                                    <p class="tv-sub">Ask to see the room before you decide.</p>
+                                    <div class="tv-do"><button type="button" class="btn btn-line btn-sm" {!! $pickData !!}>Ask to see the room<span class="sr-only"> {{ $app->room_name }}</span></button></div>
+                                </div>
+                            @elseif ($app->viewingIsPast())
+                                <div class="tv tv-past">
+                                    <p class="tv-title">{{ $app->viewing_status === 'confirmed' ? 'Viewing was on ' : 'Time passed: ' }}{{ $when }}</p>
+                                    <div class="tv-do"><button type="button" class="btn btn-line btn-sm" {!! $pickData !!}>Ask for another time<span class="sr-only"> for {{ $app->room_name }}</span></button></div>
+                                </div>
+                            @elseif ($app->viewing_status === 'confirmed')
+                                <div class="tv tv-ok">
+                                    <p class="tv-title"><i class="bx bx-calendar-check" aria-hidden="true"></i>Viewing set: {{ $when }}</p>
+                                    <p class="tv-sub">At the room{{ $app->address ? ', ' . $app->address : '' }}.</p>
+                                    <div class="tv-do"><button type="button" class="btn btn-line btn-sm" {!! $pickData !!}>Change time<span class="sr-only"> for {{ $app->room_name }}</span></button></div>
+                                </div>
+                            @elseif ($app->viewingWaitsFor('tenant'))
+                                <div class="tv tv-ask">
+                                    <p class="tv-title"><i class="bx bx-calendar-event" aria-hidden="true"></i>The landlord suggests: {{ $when }}</p>
+                                    <p class="tv-sub">Accept this time, or pick another one.</p>
+                                    <div class="tv-do">
+                                        <form method="POST" action="{{ route('tenant.applications.viewing.accept', $app->application_id) }}">
+                                            @csrf
+                                            <button type="submit" class="btn btn-ink btn-sm">Accept this time<span class="sr-only"> for {{ $app->room_name }}</span></button>
+                                        </form>
+                                        <button type="button" class="btn btn-line btn-sm" {!! $pickData !!}>Pick another time<span class="sr-only"> for {{ $app->room_name }}</span></button>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="tv tv-wait">
+                                    <p class="tv-title"><i class="bx bx-time-five" aria-hidden="true"></i>You asked to see the room: {{ $when }}</p>
+                                    <p class="tv-sub">Waiting for the landlord to confirm.</p>
+                                    <div class="tv-do"><button type="button" class="btn btn-line btn-sm" {!! $pickData !!}>Change time<span class="sr-only"> for {{ $app->room_name }}</span></button></div>
+                                </div>
+                            @endif
+                        @endif
+
                         @if ($app->status === 'Pending')
-                            <div class="room-card-note">⏳ Waiting for landlord approval</div>
+                            <div class="room-card-note">Waiting for the landlord's answer. They can see your contact details.</div>
                         @elseif ($app->status === 'Verified')
-                            <div class="room-card-note ok">✓ Your application was verified! Proceed to booking.</div>
+                            <div class="room-card-note ok">The landlord verified your application. They will contact you about the next steps.</div>
                         @elseif ($app->status === 'Rejected')
-                            <div class="room-card-note bad">✕ Your application was rejected. Try another room.</div>
+                            <div class="room-card-note bad">The landlord rejected this application. Your contact details are hidden from them. Try another room.</div>
+                        @elseif ($app->status === 'Cancelled')
+                            <div class="room-card-note off">You cancelled this application. Your contact details are hidden from the landlord.</div>
+                        @endif
+
+                        @if ($open)
+                            <form method="POST" action="{{ route('tenant.applications.cancel', $app->application_id) }}" class="app-cancel" data-cancel-form data-room-name="{{ $app->room_name }}">
+                                @csrf
+                                <button type="submit" class="btn-quiet">Cancel application<span class="sr-only"> for {{ $app->room_name }}</span></button>
+                            </form>
                         @endif
                     </div>
                 </article>
@@ -370,4 +433,51 @@
 
     <footer class="foot">RS<em>Y</em>NC, boarding houses in Baguio City. © 2026</footer>
 </main>
+
+{{-- Ask for a (different) day and time to see a room. The page script sets the form address. --}}
+<dialog class="tdlg" id="tViewingDialog" aria-labelledby="tv-title" aria-describedby="tv-who" @if ($viewingReopen) data-reopen="{{ (int) $viewingReopen }}" @endif>
+    <form method="POST" action="" id="tViewingForm" data-url-template="{{ route('tenant.applications.viewing.propose', 0) }}" novalidate>
+        @csrf
+        <div class="tdlg-h">
+            <h2 id="tv-title">Pick a time to see the room</h2>
+            <button type="button" class="btn btn-line btn-sm" data-tdlg-close><i class="bx bx-x" aria-hidden="true"></i>Close</button>
+        </div>
+        <div class="tdlg-b">
+            <p id="tv-who"></p>
+            <p class="tdlg-err" role="alert" id="tv_err" hidden></p>
+            <div class="tdlg-row">
+                <div class="field">
+                    <label for="tv_date">Day</label>
+                    <input type="date" id="tv_date" name="viewing_date" required min="{{ now()->toDateString() }}" max="{{ now()->addDays(\App\Models\RoomApplication::VIEWING_DAYS_AHEAD)->toDateString() }}">
+                </div>
+                <div class="field">
+                    <label for="tv_time">Time</label>
+                    <select id="tv_time" name="viewing_time" required>
+                        <option value="">Choose a time</option>
+                        @foreach ($slots as $value => $words)
+                            <option value="{{ $value }}">{{ $words }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+            <p class="muted">The landlord gets an email and a notice, and confirms it or picks another time.</p>
+        </div>
+        <div class="tdlg-f">
+            <button type="button" class="btn btn-line" data-tdlg-close>Cancel</button>
+            <button type="submit" class="btn btn-ink">Send this time</button>
+        </div>
+    </form>
+</dialog>
+
+{{-- Cancel an application: Keep it has the focus. --}}
+<dialog class="tdlg small" id="tCancelDialog" role="alertdialog" aria-labelledby="tc-title" aria-describedby="tc-body">
+    <div class="tdlg-b">
+        <h2 id="tc-title">Cancel your application?</h2>
+        <p id="tc-body"></p>
+    </div>
+    <div class="tdlg-f">
+        <button type="button" class="btn btn-line" data-tdlg-close autofocus>Keep it</button>
+        <button type="button" class="btn btn-danger" id="tc_go">Cancel application</button>
+    </div>
+</dialog>
 @endsection

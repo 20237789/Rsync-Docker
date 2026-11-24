@@ -136,7 +136,9 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * Who may open this user's private files (valid ID): the user, admins, and a landlord/sublessor
-     * this tenant rents from or applied to.
+     * who is this tenant's landlord right now (an Active contract in one of their rooms), or one of whose
+     * rooms this tenant has an open application to (Waiting or Verified). A Rejected or Cancelled
+     * application, or a contract that ended, no longer gives access.
      */
     public function privateFilesVisibleTo(User $viewer): bool
     {
@@ -148,8 +150,8 @@ class User extends Authenticatable implements MustVerifyEmail
         }
         $mine = fn ($q) => $q->where('owner_id', $viewer->user_id);
 
-        return $this->tenancies()->whereHas('room', $mine)->exists()
-            || $this->applications()->whereHas('room', $mine)->exists();
+        return $this->tenancies()->where('status', 'Active')->whereHas('room', $mine)->exists()
+            || $this->applications()->whereIn('status', RoomApplication::ACTIVE)->whereHas('room', $mine)->exists();
     }
 
     /** No remember_token column: tell Laravel not to use one. */

@@ -68,7 +68,19 @@ class LandlordController extends Controller
             'msg' => $isErr ? substr($msg, 4) : $msg,
             'isErr' => $isErr,
             'uploadStatus' => $request->session()->pull('upload_status'),
+            // Notices (new application, viewing times, cancelled), newest first; the 30 newest, 3 at a time.
+            'notifications' => $landlord->notifications()->latest()->limit(30)->get(),
+            'unreadCount' => $landlord->unreadNotifications()->count(),
+            'slots' => \App\Support\ViewingTime::slots(),   // "Pick another time" for a viewing
         ]);
+    }
+
+    /** POST /landlord/notifications/read — "Mark all as read" in the Notices box. */
+    public function markNotificationsRead(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        return redirect()->route('landlord.dashboard')->with('msg', 'All notices were marked as read.');
     }
 
     /** POST /landlord/rooms — "Save Room" in the Add Room window. */

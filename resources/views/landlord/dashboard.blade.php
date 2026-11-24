@@ -22,6 +22,8 @@ data-url-room-tenants="{{ route('landlord.rooms.tenants') }}"
 data-url-applicants="{{ route('landlord.rooms.applicants') }}"
 data-url-verify="{{ route('landlord.applications.verify') }}"
 data-url-reject="{{ route('landlord.applications.reject') }}"
+data-url-viewing-confirm="{{ route('landlord.applications.viewing.confirm') }}"
+data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
 @endsection
 
 @php
@@ -83,6 +85,8 @@ data-url-reject="{{ route('landlord.applications.reject') }}"
             <button type="button" class="flash-x" data-flash-close aria-label="Dismiss message"><i class="bx bx-x" aria-hidden="true"></i></button>
         </div>
     @endif
+
+    @include('landlord.partials.notices')
 
     @if ($rooms->isEmpty())
         <div class="empty">
@@ -394,18 +398,11 @@ data-url-reject="{{ route('landlord.applications.reject') }}"
     </div>
 </dialog>
 
+{{-- ══ VIEWING: pick another time ══ --}}
+@include('landlord.partials.viewing-dialog')
+
 {{-- ══ CONFIRM (delete room, move out, remove photo, verify / reject): Cancel has the focus ══ --}}
-<dialog class="dlg small confirm" id="confirmDialog" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
-    <div class="dlg-b">
-        <h2 id="confirm-title"></h2>
-        <p id="confirm-body"></p>
-        <p class="form-err" role="alert" id="confirm_err" hidden></p>
-    </div>
-    <div class="dlg-f">
-        <button type="button" class="btn btn-line" data-close autofocus>Cancel</button>
-        <button type="button" class="btn btn-danger" id="confirm_go"></button>
-    </div>
-</dialog>
+@include('landlord.partials.confirm-dialog')
 
 <footer class="ft">
     <div class="foot-logo">RS<em>Y</em>NC</div>

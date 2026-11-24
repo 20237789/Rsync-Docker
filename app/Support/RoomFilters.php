@@ -422,6 +422,7 @@ class RoomFilters
                 'price' => $r->price,
                 'price_label' => $r->priceLabel(),
                 'rent' => $r->perPersonRent(),
+                'max' => (int) $r->max_occupants,   // the Apply window's "People" limit
                 'area' => self::areaOf($r->address),
                 'image' => $r->cover_image ? RoomPhotos::url($r->cover_image) : null,
                 'lat' => $r->latitude,

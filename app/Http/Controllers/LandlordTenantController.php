@@ -8,7 +8,11 @@ use App\Models\Room;
 use App\Models\RoomApplication;
 use App\Models\Tenancy;
 use App\Models\User;
+use App\Notifications\ApplicationNotice;
 use App\Notifications\ContractNotice;
+use App\Support\ApplicantView;
+use App\Support\ApplicationNotifier;
+use App\Support\ViewingTime;
 use App\Support\ContractNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -169,7 +173,10 @@ class LandlordTenantController extends Controller
         );
     }
 
-    /** POST /landlord/rooms/applicants — list for the Applicants window (newest first). */
+    /**
+     * POST /landlord/rooms/applicants — list for the Applicants window (newest first).
+     * Contact details, answers and the viewing request only for Waiting / Verified applications (see ApplicantView).
+     */
     public function applicants(Request $request): JsonResponse
     {
         $room = $this->ownRoom($request, $request->input('room_id'));
@@ -177,7 +184,7 @@ class LandlordTenantController extends Controller
             return response()->json([]);
         }
 
-        $apps = RoomApplication::with('user:user_id,name')
+        $apps = RoomApplication::with('user:user_id,name,email,profile_photo,birthday,age,contact_number,social_media_url,valid_id')
             ->where('room_id', $room->room_id)
             ->orderByDesc('applied_at')
             ->orderByDesc('application_id')
@@ -192,16 +199,18 @@ class LandlordTenantController extends Controller
         return response()->json(
             $apps->map(function (RoomApplication $a) use ($room, $roomFull, $housed) {
                 $reason = $this->assignReason($a, $room, $roomFull, $housed);
+                $canAssign = $a->status === 'Verified' && $reason === null;
+                $view = ApplicantView::make($a);
 
-                return [
-                    'application_id' => $a->application_id,
-                    'user_id' => $a->user_id,
-                    'status' => $a->status,
-                    'applied_at' => $a->applied_at?->format('Y-m-d H:i:s'),
-                    'name' => $a->user->name,
-                    // New: only Verified applicants can be assigned from here; reason says why not.
-                    'can_assign' => $a->status === 'Verified' && $reason === null,
+                return $view + [
+                    'room_name' => $room->room_name,
+                    // Only Verified applicants can be assigned from here; reason says why not.
+                    'can_assign' => $canAssign,
                     'reason' => $reason,
+                    // The card as the Applicants page shows it (same template, everything escaped by Blade).
+                    'card' => view('landlord.partials.applicant-card', [
+                        'v' => $view, 'u' => $a->user, 'address' => $room->address, 'canAssign' => $canAssign, 'reason' => $reason, 'idPrefix' => 'dlg-app-',
+                    ])->render(),
                 ];
             })
         );
@@ -209,11 +218,11 @@ class LandlordTenantController extends Controller
 
     /**
      * GET /landlord/applicants: everyone who applied to any of my rooms, newest first, with the same
-     * actions as the Applicants window of each room (Verify / Reject, then Assign to room).
+     * actions as the Applicants window of each room (Verify / Reject, viewing, then Assign to room).
      */
     public function applicantsPage(Request $request)
     {
-        $apps = RoomApplication::with(['user:user_id,name,email,profile_photo', 'room:room_id,room_name,max_occupants,owner_id'])
+        $apps = RoomApplication::with(['user:user_id,name,email,profile_photo,birthday,age,contact_number,social_media_url,valid_id', 'room:room_id,room_name,max_occupants,owner_id,address'])
             ->whereHas('room', fn ($q) => $q->where('owner_id', $request->user()->user_id))
             ->orderByDesc('applied_at')
             ->orderByDesc('application_id')
@@ -233,13 +242,68 @@ class LandlordTenantController extends Controller
             $roomFull = (int) ($active[$a->room_id] ?? 0) >= max(1, (int) $a->room->max_occupants);
             $reason = $this->assignReason($a, $a->room, $roomFull, $housed);
 
-            return (object) ['app' => $a, 'can_assign' => $a->status === 'Verified' && $reason === null, 'reason' => $reason];
+            return (object) ['app' => $a, 'view' => ApplicantView::make($a), 'can_assign' => $a->status === 'Verified' && $reason === null, 'reason' => $reason];
         });
 
         return view('landlord.applicants', [
             'rows' => $rows,
             'waiting' => $apps->where('status', 'Pending')->count(),
+            'slots' => ViewingTime::slots(),
         ]);
+    }
+
+    /** POST /landlord/applications/viewing/confirm — confirm the time the tenant asked for. */
+    public function confirmViewing(Request $request): JsonResponse
+    {
+        $app = $this->ownApplication($request);
+        if (! $app) {
+            return $this->error('Application not found');
+        }
+        if (! $app->isActive()) {
+            return $this->error('This application is closed, so there is no viewing to confirm.');
+        }
+        if (! $app->hasViewing()) {
+            return $this->error('There is no viewing time to confirm yet.');
+        }
+        if ($app->viewing_status === RoomApplication::VIEWING_CONFIRMED) {
+            return $this->error('This viewing time is already confirmed.');
+        }
+        if ($app->viewing_proposed_by === 'landlord') {
+            return $this->error('You suggested this time. The tenant needs to confirm it.');
+        }
+        if ($app->viewing_at->isPast()) {
+            return $this->error('That time has already passed. Please pick another time.');
+        }
+
+        $app->confirmViewing();
+        ApplicationNotifier::toTenant($app, ApplicationNotice::VIEWING_CONFIRMED);
+
+        return response()->json(['status' => 'success']);
+    }
+
+    /** POST /landlord/applications/viewing/propose — pick another time (or suggest one when none was asked). */
+    public function proposeViewing(Request $request): JsonResponse
+    {
+        $app = $this->ownApplication($request);
+        if (! $app) {
+            return $this->error('Application not found');
+        }
+        if (! $app->isActive()) {
+            return $this->error('This application is closed, so you can\'t set a viewing time.');
+        }
+
+        [$at, $message] = ViewingTime::parse($request->input('viewing_date'), $request->input('viewing_time'), required: true);
+        if (! $at) {
+            return $this->error($message);
+        }
+        if ($app->hasViewing() && $app->viewing_at->equalTo($at) && $app->viewing_proposed_by === 'landlord') {
+            return $this->error('You already suggested this time.');
+        }
+
+        $app->proposeViewing($at, 'landlord');
+        ApplicationNotifier::toTenant($app, ApplicationNotice::VIEWING_PROPOSED);
+
+        return response()->json(['status' => 'success']);
     }
 
     /** POST /landlord/applications/verify */
@@ -264,11 +328,37 @@ class LandlordTenantController extends Controller
         }
 
         // Security fix: the application must really be for this room (the old code didn't check).
-        $updated = RoomApplication::whereKey((int) $request->input('application_id'))
+        $app = RoomApplication::whereKey((int) $request->input('application_id'))
             ->where('room_id', $room->room_id)
-            ->update(['status' => $status]);
+            ->first();
+        if (! $app) {
+            return $this->error('Application not found');
+        }
+        if ($app->status === 'Cancelled') {
+            return $this->error('The tenant cancelled this application.');
+        }
+        if ($app->status === $status) {
+            return response()->json(['status' => 'success']);   // pressed twice: nothing new to tell anyone
+        }
 
-        return $updated ? response()->json(['status' => 'success']) : $this->error('Application not found');
+        $app->forceFill(['status' => $status])->save();
+        $app->setRelation('room', $room);
+        ApplicationNotifier::toTenant($app, $status === 'Verified' ? ApplicationNotice::VERIFIED : ApplicationNotice::REJECTED);
+
+        return response()->json(['status' => 'success']);
+    }
+
+    /** The application in application_id, if it is for one of my rooms. */
+    private function ownApplication(Request $request): ?RoomApplication
+    {
+        $id = $request->input('application_id');
+        if (! is_scalar($id) || ! ctype_digit((string) $id)) {   // e.g. application_id[]=1 is refused, not a crash
+            return null;
+        }
+
+        return RoomApplication::whereKey((int) $id)
+            ->whereHas('room', fn ($q) => $q->where('owner_id', $request->user()->user_id))
+            ->first();
     }
 
     /** Why a Verified applicant can't be given this room (null = they can). Pending / Rejected: null. */
@@ -286,7 +376,7 @@ class LandlordTenantController extends Controller
 
     private function ownRoom(Request $request, mixed $roomId): ?Room
     {
-        if (! ctype_digit((string) $roomId)) {
+        if (! is_scalar($roomId) || ! ctype_digit((string) $roomId)) {
             return null;
         }
 

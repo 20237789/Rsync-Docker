@@ -1,11 +1,13 @@
 // RSYNC landlord dashboard ("My rooms"): room cards, the 3-step Add room window, Edit room, Add tenant,
-// a room's applicants, and a confirm window for Delete room / Move out / Remove photo.
+// a room's applicants (with viewing times), notices, and a confirm window for Delete room / Move out / Remove photo.
 // Every action posts to its own address (data-url-* on <body>) with Laravel's CSRF token, exactly as before;
 // the windows are native <dialog> elements (focus stays inside, Esc closes, focus returns to the button).
 
 import './public-nav.js';   // the top bar: account menu and phone Menu
 import { createPicker } from './maps.js';
 import { shrinkInput, submitAfterShrinking } from './image-shrink.js';
+import { initViewingActions } from './applicant-actions.js';
+import { initNoticePager } from './notice-pager.js';
 
 const page = document.body.dataset;
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -57,6 +59,9 @@ $$('dialog.dlg').forEach(dlg => {
         dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     }
 });
+
+// ── Notices: 3 at a time ──
+initNoticePager($('#landlord-notice-list'), $('#notices .notice-pager'));
 
 // ── Flash message ──
 $('[data-flash-close]')?.addEventListener('click', e => {
@@ -493,35 +498,26 @@ window.openApplicants = function (roomId, roomName) {
 
 $$('[data-applicants]').forEach(btn => btn.addEventListener('click', () => window.openApplicants(btn.dataset.applicants, btn.dataset.roomName)));
 
-const STATUS = { Pending: ['Waiting', 'wait'], Verified: ['Verified', 'av'], Rejected: ['Rejected', 'oc'] };
-
+// Each card comes from the server already built (landlord/partials/applicant-card, the same as the Applicants page),
+// so contact details are only there while the application is Waiting or Verified.
 function renderApplicants(apps) {
     const list = $('#applicants_list');
     if (!apps.length) {
         list.innerHTML = '<p class="hint">No applicants yet. When someone presses Apply on this room, they appear here.</p>';
         return;
     }
-    list.innerHTML = '<ul class="apps">' + apps.map(app => {
-        const [word, cls] = STATUS[app.status] || [app.status, ''];
-        const applied = app.applied_at ? new Date(app.applied_at.replace(' ', 'T')).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
-        let actions;
-        if (app.status === 'Pending') {
-            actions = `<button type="button" class="btn btn-dark btn-sm" data-verify="${Number(app.application_id)}" data-user="${Number(app.user_id)}">Verify<span class="sr"> ${esc(app.name)}</span></button>
-                <button type="button" class="btn btn-line btn-sm" data-reject="${Number(app.application_id)}" data-who="${esc(app.name)}">Reject<span class="sr"> ${esc(app.name)}</span></button>`;
-        } else if (app.status === 'Verified') {
-            actions = app.can_assign
-                ? `<button type="button" class="btn btn-dark btn-sm" data-assign-user="${Number(app.user_id)}" data-assign-name="${esc(app.name)}">Assign to room<span class="sr"> ${esc(app.name)}</span></button>`
-                : `<span class="hint">${esc(app.reason || 'Cannot assign')}</span>`;
-        } else {
-            actions = '<span class="hint">No action needed</span>';
-        }
-        return `<li class="app">
-            <div class="app-who"><b>${esc(app.name)}</b><span>Applied ${esc(applied)}</span></div>
-            <span class="chip ${cls}">${esc(word)}</span>
-            <div class="app-do">${actions}</div>
-        </li>`;
-    }).join('') + '</ul>';
+    list.innerHTML = '<ul class="apps">' + apps.map(app => `<li>${app.card || ''}</li>`).join('') + '</ul>';
 }
+
+// Confirm a viewing time, or pick another one (resources/js/applicant-actions.js).
+initViewingActions({
+    root: $('#applicants_list'),
+    post,
+    urls: { confirm: page.urlViewingConfirm, propose: page.urlViewingPropose },
+    openDialog,
+    onChange: loadApplicants,
+    showError: message => showError($('#apps_err'), message),
+});
 
 $('#applicants_list').addEventListener('click', e => {
     const verify = e.target.closest('[data-verify]');
@@ -537,7 +533,7 @@ $('#applicants_list').addEventListener('click', e => {
     } else if (reject) {
         confirmAction({
             title: `Reject ${reject.dataset.who}?`,
-            body: `Their application for ${appsRoom.name} will show as Rejected.`,
+            body: `Their application for ${appsRoom.name} will show as Rejected, and their contact details are hidden from you. They get a notice.`,
             action: 'Reject',
             run: () => post(page.urlReject, { application_id: reject.dataset.reject, room_id: appsRoom.id }),
             done: loadApplicants,

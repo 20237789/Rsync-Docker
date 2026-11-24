@@ -32,7 +32,7 @@ if (browse) {
             alert('Only tenants can apply for rooms.');
             return;
         }
-        submitApplication(btn.dataset.apply, btn.dataset.name, page);
+        submitApplication(btn.dataset.apply, btn.dataset.name, page, btn.dataset.max);
     });
 
     // ---- Map ----

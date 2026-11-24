@@ -17,6 +17,7 @@ use App\Http\Controllers\LandlordTenantController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\RoomApplicationController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\TenantApplicationController;
 use App\Http\Controllers\TenantDashboardController;
 use App\Http\Controllers\TenantRequestController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -98,6 +99,12 @@ Route::middleware('role:tenant')->group(function () {
         Route::post('/tenant/maintenance', [TenantRequestController::class, 'storeMaintenance'])->name('tenant.maintenance.store');
         Route::post('/tenant/payments', [TenantRequestController::class, 'storePayment'])->name('tenant.payments.store');
         Route::post('/tenant/notifications/read', [TenantDashboardController::class, 'markNotificationsRead'])->name('tenant.notifications.read');
+        // New: the tenant's own applications (cancel, viewing time).
+        Route::middleware('throttle:20,1')->whereNumber('id')->group(function () {
+            Route::post('/tenant/applications/{id}/cancel', [TenantApplicationController::class, 'cancel'])->name('tenant.applications.cancel');
+            Route::post('/tenant/applications/{id}/viewing/accept', [TenantApplicationController::class, 'acceptViewing'])->name('tenant.applications.viewing.accept');
+            Route::post('/tenant/applications/{id}/viewing/propose', [TenantApplicationController::class, 'proposeViewing'])->name('tenant.applications.viewing.propose');
+        });
     });
 });
 
@@ -127,6 +134,10 @@ Route::middleware('role:landlord,sublessor')->prefix('landlord')->name('landlord
         Route::post('/tenants/remove', [LandlordTenantController::class, 'remove'])->name('tenants.remove');
         Route::post('/applications/verify', [LandlordTenantController::class, 'verify'])->name('applications.verify');
         Route::post('/applications/reject', [LandlordTenantController::class, 'reject'])->name('applications.reject');
+        // New: the viewing time an applicant asked for (confirm it, or pick another time).
+        Route::post('/applications/viewing/confirm', [LandlordTenantController::class, 'confirmViewing'])->middleware('throttle:30,1')->name('applications.viewing.confirm');
+        Route::post('/applications/viewing/propose', [LandlordTenantController::class, 'proposeViewing'])->middleware('throttle:30,1')->name('applications.viewing.propose');
+        Route::post('/notifications/read', [LandlordController::class, 'markNotificationsRead'])->name('notifications.read');
     });
 });
 

@@ -11,6 +11,8 @@
 data-url-verify="{{ route('landlord.applications.verify') }}"
 data-url-reject="{{ route('landlord.applications.reject') }}"
 data-url-assign="{{ route('landlord.tenants.assign') }}"
+data-url-viewing-confirm="{{ route('landlord.applications.viewing.confirm') }}"
+data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
 @endsection
 
 @section('content')
@@ -22,35 +24,70 @@ data-url-assign="{{ route('landlord.tenants.assign') }}"
         <h1>Applicants</h1>
         <span class="t-count">{{ $rows->count() }} application{{ $rows->count() === 1 ? '' : 's' }}@if ($waiting) · {{ $waiting }} waiting for your answer @endif</span>
     </div>
-    <p class="ap-help">Everyone who applied to one of your rooms, newest first. <b>Verify</b> the people you accept, then <b>Assign to room</b> to start their contract.</p>
+    <p class="ap-help">Everyone who applied to one of your rooms, newest first. Contact them, confirm a time to see the room, then <b>Verify</b> the people you accept and <b>Assign to room</b> to start their contract.</p>
+    <p class="form-err" role="alert" id="ap_err" hidden></p>
 
-    <div class="tbl-wrap">
+    @if ($rows->isEmpty())
+        <div class="empty"><p>No applications yet. When someone presses Apply on one of your rooms, they appear here.</p></div>
+    @else
+    {{-- Laptops: a table. Phones: the same applications as cards (landlord/partials/applicant-card). --}}
+    <div class="tbl-wrap ap-wide" data-ap-root>
     <table class="ap-table">
-        <thead><tr><th>Applicant</th><th>Room</th><th>Applied</th><th>Status</th><th>What you can do</th></tr></thead>
+        <thead><tr><th scope="col">Applicant</th><th scope="col">Room and plans</th><th scope="col">Room viewing</th><th scope="col">Applied</th><th scope="col">Status</th><th scope="col">What you can do</th></tr></thead>
         <tbody>
-        @forelse ($rows as $r)
-            @php $a = $r->app; @endphp
-            <tr data-application="{{ $a->application_id }}">
+        @foreach ($rows as $r)
+            @php
+                $a = $r->app;
+                $v = $r->view;
+                $c = $v['contact'];
+                $d = $v['details'];
+                $chip = ['Pending' => 'badge-wait', 'Verified' => 'badge-av', 'Rejected' => 'badge-oc', 'Cancelled' => 'badge-off'][$v['status']] ?? 'badge-wait';
+                $plans = $d ? array_filter([$d['move_in_words'] ? 'Move in ' . $d['move_in_words'] : null, $d['stay_words'], $d['people_words']]) : [];
+            @endphp
+            <tr id="app-{{ $v['application_id'] }}" data-application="{{ $v['application_id'] }}">
                 <td>
                     <div class="t-person">
-                        @include('partials.avatar', ['u' => $a->user, 'size' => 40])
+                        @include('partials.avatar', ['u' => $a->user, 'size' => 40, 'noPhoto' => ! in_array($a->status, ['Pending', 'Verified'], true)])
                         <div>
-                            <strong>{{ $a->user?->name ?: 'No name yet' }}</strong>
-                            <div class="t-sub">{{ $a->user?->email }}</div>
+                            <strong>{{ $v['name'] }}</strong>
+                            <div class="t-sub">
+                                @if ($v['age'] !== null){{ $v['age'] }} years old @endif
+                                @if ($c) · @if ($c['valid_id_url'])<a href="{{ $c['valid_id_url'] }}" target="_blank" rel="noopener">View valid ID<span class="sr"> of {{ $v['name'] }} (opens in a new tab)</span></a>@else No valid ID yet @endif @endif
+                            </div>
+                            @if ($c)
+                                <div class="t-contact">
+                                    @if ($c['phone'])<a href="{{ $c['tel'] }}">{{ $c['phone'] }}</a>@endif
+                                    @if ($c['pref_word'])<span class="pref-tag">Prefers {{ strtolower($c['pref_word']) }}</span>@endif
+                                    <br><a href="{{ $c['mailto'] }}">{{ $c['email'] }}</a>
+                                    @if ($c['facebook'])<br><a href="{{ $c['facebook'] }}" target="_blank" rel="noopener nofollow">Facebook profile<span class="sr"> of {{ $v['name'] }} (opens in a new tab)</span></a>@endif
+                                </div>
+                            @else
+                                <div class="t-sub">Contact hidden</div>
+                            @endif
                         </div>
                     </div>
                 </td>
-                <td>{{ $a->room?->room_name }}</td>
-                <td>{{ $a->applied_at?->format('M j, Y') ?? '—' }}</td>
-                <td>
-                    <span class="badge {{ ['Verified' => 'badge-av', 'Rejected' => 'badge-oc'][$a->status] ?? 'badge-wait' }}">{{ $a->status === 'Pending' ? 'Waiting' : $a->status }}</span>
+                <td class="ap-plans">
+                    <strong>{{ $a->room?->room_name }}</strong>
+                    @if ($plans)<div class="t-sub">{{ implode(' · ', $plans) }}</div>@endif
+                    @if ($d && $d['note'])<blockquote class="apc-note"><span class="sr">Note from {{ $v['name'] }}: </span>{{ $d['note'] }}</blockquote>@endif
+                    @if (! $c && $v['hidden_reason'])<div class="t-sub">{{ $v['hidden_reason'] }}</div>@endif
                 </td>
+                <td class="ap-view">
+                    @if ($c)
+                        @include('landlord.partials.viewing-box', ['v' => $v, 'address' => $a->room?->address, 'compact' => true])
+                    @else
+                        <span class="t-sub">—</span>
+                    @endif
+                </td>
+                <td>{{ $v['applied_words'] ?? '—' }}</td>
+                <td><span class="badge {{ $chip }}">{{ $v['status_word'] }}</span></td>
                 <td class="ap-actions">
                     @if ($a->status === 'Pending')
-                        <button type="button" class="btn btn-green" data-verify data-app="{{ $a->application_id }}" data-room="{{ $a->room_id }}" data-user="{{ $a->user_id }}">Verify</button>
-                        <button type="button" class="btn btn-red" data-reject data-app="{{ $a->application_id }}" data-room="{{ $a->room_id }}">Reject</button>
+                        <button type="button" class="btn btn-green" data-verify data-app="{{ $a->application_id }}" data-room="{{ $a->room_id }}" data-user="{{ $a->user_id }}" data-who="{{ $v['name'] }}">Verify<span class="sr"> {{ $v['name'] }}</span></button>
+                        <button type="button" class="btn btn-red" data-reject data-app="{{ $a->application_id }}" data-room="{{ $a->room_id }}" data-who="{{ $v['name'] }}">Reject<span class="sr"> {{ $v['name'] }}</span></button>
                     @elseif ($r->can_assign)
-                        <button type="button" class="btn btn-dark" data-assign data-room="{{ $a->room_id }}" data-user="{{ $a->user_id }}" data-who="{{ $a->user?->name }}" data-room-name="{{ $a->room?->room_name }}">Assign to room</button>
+                        <button type="button" class="btn btn-dark" data-assign data-room="{{ $a->room_id }}" data-user="{{ $a->user_id }}" data-who="{{ $v['name'] }}" data-room-name="{{ $a->room?->room_name }}">Assign to room</button>
                     @elseif ($r->reason)
                         <span class="t-sub">{{ $r->reason }}</span>
                     @else
@@ -58,28 +95,46 @@ data-url-assign="{{ route('landlord.tenants.assign') }}"
                     @endif
                 </td>
             </tr>
-        @empty
-            <tr><td colspan="5" class="t-empty">No applications yet. When someone presses Apply on one of your rooms, they appear here.</td></tr>
-        @endforelse
+        @endforeach
         </tbody>
     </table>
     </div>
+
+    <ul class="ap-cards" data-ap-root>
+        @foreach ($rows as $r)
+            <li>@include('landlord.partials.applicant-card', ['v' => $r->view, 'u' => $r->app->user, 'roomName' => $r->app->room?->room_name, 'address' => $r->app->room?->address, 'canAssign' => $r->can_assign, 'reason' => $r->reason, 'idPrefix' => 'card-'])</li>
+        @endforeach
+    </ul>
+    @endif
 </main>
 
 {{-- Assign to room: contract dates, then the same request as "Assign" on the dashboard. --}}
-<div class="modal" id="assignModal" role="dialog" aria-modal="true" aria-labelledby="assign-title">
-<div class="modal-box">
-    <button type="button" class="close-x" data-close aria-label="Close">✕</button>
-    <h3 id="assign-title">Assign to room</h3>
-    <p class="ap-who" id="assign-who"></p>
-    <div class="row2">
-        <div class="field"><label for="as_start">Contract start</label><input type="date" id="as_start"></div>
-        <div class="field"><label for="as_end">Contract end</label><input type="date" id="as_end"></div>
-    </div>
-    <div class="modal-foot">
-        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
-        <button type="button" class="btn btn-dark" id="as_go">Assign</button>
-    </div>
-</div>
-</div>
+<dialog class="dlg small" id="assignModal" aria-labelledby="assign-title" aria-describedby="assign-who">
+    <form method="dialog" id="assignForm" novalidate>
+        <div class="dlg-h"><div class="dlg-t">
+            <h2 id="assign-title">Assign to room</h2>
+            <button type="button" class="btn btn-line" data-close><i class="bx bx-x" aria-hidden="true"></i>Close</button>
+        </div></div>
+        <div class="dlg-b">
+            <p class="lead" id="assign-who"></p>
+            <p class="form-err" role="alert" id="as_err" hidden></p>
+            <div class="row2">
+                <div class="field"><label for="as_start">Contract start</label><input class="input" type="date" id="as_start" required></div>
+                <div class="field"><label for="as_end">Contract end</label><input class="input" type="date" id="as_end" required></div>
+            </div>
+        </div>
+        <div class="dlg-f">
+            <button type="button" class="btn btn-line" data-close>Cancel</button>
+            <button type="submit" class="btn btn-dark" id="as_go">Assign</button>
+        </div>
+    </form>
+</dialog>
+
+@include('landlord.partials.viewing-dialog')
+@include('landlord.partials.confirm-dialog')
+
+<footer class="ft">
+    <div class="foot-logo">RS<em>Y</em>NC</div>
+    <p>© 2026 RSYNC. All rights reserved.</p>
+</footer>
 @endsection

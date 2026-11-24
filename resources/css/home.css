@@ -1,6 +1,7 @@
 /* RSYNC home page. Room filters, cards and the map: browse.css (shared with /rooms). */
 @import './browse.css';
 @import './public-nav.css';
+@import './apply-dialog.css';   /* the Apply window */
 
 :root{--ink:#0a0a0f;--ink2:#3d3d4a;--ink3:#5c5c6b;--bg:#f4f3ef;--surface:#fff;--surface-soft:#faf9f6;--amber:#e8a020;--green:#059669;--red:#dc2626;--border:rgba(0,0,0,.08);--border-strong:rgba(0,0,0,.12);--r:16px;--sh:0 2px 12px rgba(0,0,0,.06);--shadow-md:0 10px 24px rgba(0,0,0,.06);--transition-base:180ms ease;}
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}

@@ -93,3 +93,6 @@
         @endif
     </div>
 </section>
+@if ($user?->role === 'tenant' && $canApply)
+    @include('partials.apply-dialog')
+@endif

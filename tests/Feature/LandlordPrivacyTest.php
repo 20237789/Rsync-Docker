@@ -88,15 +88,23 @@ class LandlordPrivacyTest extends TestCase
         $this->assign($me, $room, $ok)->assertExactJson(['status' => 'success']);
     }
 
-    public function test_room_applicants_window_has_no_emails(): void
+    /**
+     * Option C: the landlord of the room sees the email (and phone, Facebook) while the application is open,
+     * because the tenant agreed to it in the Apply window. Rejected: hidden again. Never at the top level.
+     */
+    public function test_room_applicants_window_shows_contact_only_while_open(): void
     {
         $me = $this->user('me@gmail.com', 'landlord');
         $room = $this->room($me, 'Room 1');
         $t = $this->user('ana@gmail.com', 'tenant', 'Ana');
-        RoomApplication::create(['user_id' => $t->user_id, 'room_id' => $room->room_id, 'status' => 'Pending', 'applied_at' => now()]);
+        $app = RoomApplication::create(['user_id' => $t->user_id, 'room_id' => $room->room_id, 'status' => 'Pending', 'applied_at' => now()]);
 
         $res = $this->actingAs($me)->post('/landlord/rooms/applicants', ['room_id' => $room->room_id]);
-        $res->assertJsonPath('0.name', 'Ana')->assertJsonMissingPath('0.email');
+        $res->assertJsonPath('0.name', 'Ana')->assertJsonMissingPath('0.email')->assertJsonPath('0.contact.email', 'ana@gmail.com');
+
+        $app->update(['status' => 'Rejected']);
+        $res = $this->actingAs($me)->post('/landlord/rooms/applicants', ['room_id' => $room->room_id]);
+        $res->assertJsonPath('0.contact', null);
         $this->assertStringNotContainsString('ana@gmail.com', $res->getContent());
     }
 
