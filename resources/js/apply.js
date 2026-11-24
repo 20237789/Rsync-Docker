@@ -1,7 +1,8 @@
 // "Apply" for a room — shared by the home page and the room page.
 // Same steps and messages as the old applyForRoom(); the server answers {status, message}.
-export function submitApplication(roomId, roomName) {
-    const page = document.body.dataset;
+// `page` holds data-apply-url and data-dashboard-url: the room list keeps them on its own section
+// (partials/room-browse), the room page on <body>.
+export function submitApplication(roomId, roomName, page = document.body.dataset) {
 
     if (!confirm('Apply for ' + roomName + '?')) {
         return;
