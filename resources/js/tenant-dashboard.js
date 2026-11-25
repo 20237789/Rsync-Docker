@@ -1,6 +1,7 @@
 // RSYNC tenant dashboard: switch between sections, and the slide-in menu on phones/tablets.
 // Without JavaScript every section simply shows one after another.
 import { initNoticePager } from './notice-pager.js';
+import { initChat } from './chat.js';
 
 document.documentElement.classList.add('js');
 
@@ -221,3 +222,6 @@ document.getElementById('tc_go')?.addEventListener('click', e => {
     try { sessionStorage.setItem(KEY, 'applications'); } catch (x) { /* private mode */ }
     cancelForm.submit();
 });
+
+// ── Messages with the landlord of an application (resources/js/chat.js). A notice link ?chat=12 opens it. ──
+initChat();

@@ -72,6 +72,9 @@
     @endif
 
     <div class="apc-do">
+        @if ($v['chat']['open'])
+            @include('partials.chat-button', ['chatApp' => $v['application_id'], 'chatName' => $v['name'], 'chatRoom' => $chatRoom ?? $roomName ?? '', 'chatUnread' => $v['chat']['unread'], 'chatLabel' => 'Message', 'chatSr' => $v['name'], 'chatClass' => 'btn btn-line btn-sm'])
+        @endif
         @if ($v['status'] === 'Pending')
             <button type="button" class="btn btn-dark btn-sm" data-verify="{{ $v['application_id'] }}" data-app="{{ $v['application_id'] }}" data-room="{{ $v['room_id'] }}" data-user="{{ $v['user_id'] }}" data-who="{{ $v['name'] }}">Verify<span class="sr"> {{ $v['name'] }}</span></button>
             <button type="button" class="btn btn-line btn-sm" data-reject="{{ $v['application_id'] }}" data-app="{{ $v['application_id'] }}" data-room="{{ $v['room_id'] }}" data-who="{{ $v['name'] }}">Reject<span class="sr"> {{ $v['name'] }}</span></button>
@@ -82,7 +85,7 @@
                 <span class="hint">{{ $reason ?? 'Cannot assign' }}</span>
             @endif
         @else
-            <span class="hint">No action needed</span>
+            <span class="hint">No action needed · Chat closed</span>
         @endif
     </div>
 </article>

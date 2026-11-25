@@ -12,6 +12,7 @@ use App\Notifications\ApplicationNotice;
 use App\Notifications\ContractNotice;
 use App\Support\ApplicantView;
 use App\Support\ApplicationNotifier;
+use App\Support\MessageThread;
 use App\Support\ViewingTime;
 use App\Support\ContractNotifier;
 use Illuminate\Http\JsonResponse;
@@ -196,11 +197,13 @@ class LandlordTenantController extends Controller
             ->whereIn('user_id', $apps->pluck('user_id')->unique())
             ->pluck('room_id', 'user_id');   // user_id => room they rent now
 
+        $unread = MessageThread::unreadCounts($request->user(), $apps->pluck('application_id'), asLandlord: true);
+
         return response()->json(
-            $apps->map(function (RoomApplication $a) use ($room, $roomFull, $housed) {
+            $apps->map(function (RoomApplication $a) use ($room, $roomFull, $housed, $unread) {
                 $reason = $this->assignReason($a, $room, $roomFull, $housed);
                 $canAssign = $a->status === 'Verified' && $reason === null;
-                $view = ApplicantView::make($a);
+                $view = ApplicantView::make($a, $unread[$a->application_id] ?? 0);
 
                 return $view + [
                     'room_name' => $room->room_name,
@@ -209,7 +212,7 @@ class LandlordTenantController extends Controller
                     'reason' => $reason,
                     // The card as the Applicants page shows it (same template, everything escaped by Blade).
                     'card' => view('landlord.partials.applicant-card', [
-                        'v' => $view, 'u' => $a->user, 'address' => $room->address, 'canAssign' => $canAssign, 'reason' => $reason, 'idPrefix' => 'dlg-app-',
+                        'v' => $view, 'u' => $a->user, 'address' => $room->address, 'chatRoom' => $room->room_name, 'canAssign' => $canAssign, 'reason' => $reason, 'idPrefix' => 'dlg-app-',
                     ])->render(),
                 ];
             })
@@ -238,15 +241,18 @@ class LandlordTenantController extends Controller
             ->whereIn('user_id', $apps->pluck('user_id')->unique())
             ->pluck('room_id', 'user_id');
 
-        $rows = $apps->map(function (RoomApplication $a) use ($active, $housed) {
+        $unread = MessageThread::unreadCounts($request->user(), $apps->pluck('application_id'), asLandlord: true);
+
+        $rows = $apps->map(function (RoomApplication $a) use ($active, $housed, $unread) {
             $roomFull = (int) ($active[$a->room_id] ?? 0) >= max(1, (int) $a->room->max_occupants);
             $reason = $this->assignReason($a, $a->room, $roomFull, $housed);
 
-            return (object) ['app' => $a, 'view' => ApplicantView::make($a), 'can_assign' => $a->status === 'Verified' && $reason === null, 'reason' => $reason];
+            return (object) ['app' => $a, 'view' => ApplicantView::make($a, $unread[$a->application_id] ?? 0), 'can_assign' => $a->status === 'Verified' && $reason === null, 'reason' => $reason];
         });
 
         return view('landlord.applicants', [
             'rows' => $rows,
+            'unreadTotal' => array_sum($unread),
             'waiting' => $apps->where('status', 'Pending')->count(),
             'slots' => ViewingTime::slots(),
         ]);

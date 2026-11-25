@@ -88,6 +88,8 @@ td.muted{padding:24px 16px;}
 .view-link:hover{text-decoration:underline;}
 @media(max-width:860px){.form-grid,.form-grid-5{grid-template-columns:1fr;}}
 @media(max-width:640px){nav{padding:0 16px;}nav .nav-links a{padding:6px 8px;font-size:12px;}.wrap{width:96%;}}
+/* Phones: the admin links wrap onto a second line instead of making the page scroll sideways (5 links since Reported messages). */
+@media(max-width:640px){nav{height:auto;min-height:56px;flex-wrap:wrap;gap:6px 12px;padding:8px 16px;}nav .nav-links{flex-wrap:wrap;gap:4px;}}
 /* Contract acceptance (Tenants & Contracts) */
 .badge-accepted{background:rgba(5,150,105,.12);color:var(--green);}
 .badge-waiting{background:rgba(245,158,11,.12);color:#92400e;}
@@ -98,3 +100,10 @@ td.muted{padding:24px 16px;}
 a.pager-btn:hover{background:rgba(0,0,0,.04);}
 .pager-btn.is-off{color:var(--ink3);opacity:.6;}
 .pager-info{font-size:13px;color:var(--ink3);}
+
+/* Reported messages */
+.mr-table td{vertical-align:top;position:relative;}   /* keeps the hidden .sr text inside the scrolling table (no sideways scroll on phones) */
+.mr-body{max-width:420px;}
+.mr-table .card-sub{color:#5c5c6b;}
+.mr-text{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:4px;color:var(--ink);}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}

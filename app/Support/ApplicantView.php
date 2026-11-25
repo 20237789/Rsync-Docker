@@ -12,11 +12,13 @@ use App\Models\RoomApplication;
  * - Only while the application is Waiting (Pending) or Verified: phone, email, Facebook, the valid ID link,
  *   the tenant's answers (move-in, stay, people, best way, note) and the viewing request.
  * - Rejected / Cancelled: none of that, plus a sentence saying why it is hidden.
+ * - Messages ("Message" button, unread badge): only counted while open (MessageThread has the rules).
  * Never: birthday (only the age), emergency contact, the ID file itself (only the protected link).
  */
 class ApplicantView
 {
-    public static function make(RoomApplication $a): array
+    /** $unread = unread messages from this applicant (MessageThread::unreadCounts). */
+    public static function make(RoomApplication $a, int $unread = 0): array
     {
         $u = $a->user;
         $active = $a->isActive();
@@ -41,6 +43,8 @@ class ApplicantView
             'contact' => null,
             'details' => null,
             'viewing' => null,
+            // Messages: open while the application is; a closed thread hides its messages from the landlord.
+            'chat' => ['open' => $active, 'unread' => $active ? max(0, $unread) : 0],
         ];
 
         if (! $active || ! $u) {

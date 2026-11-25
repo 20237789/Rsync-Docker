@@ -25,6 +25,8 @@ class ApplicationNotice extends Notification
 
     public const VIEWING_CONFIRMED = 'viewing_confirmed';   // to the other side
 
+    public const MESSAGE = 'message';                       // a new chat message, to the other side (never the text itself)
+
     /**
      * @param  string  $for  who gets it: 'landlord' or 'tenant' (decides the link)
      * @param  string  $fromName  the person who did it (the tenant for a landlord, the landlord for a tenant)
@@ -37,6 +39,7 @@ class ApplicationNotice extends Notification
         public readonly string $fromName,
         public readonly ?string $viewing = null,      // "Sat, Nov 28 · 10:00 AM"
         public readonly ?string $address = null,
+        public readonly array $extra = [],            // saved with the dashboard notice (e.g. when the last email went out)
     ) {
     }
 
@@ -54,6 +57,7 @@ class ApplicationNotice extends Notification
             self::REJECTED => "Your application for {$this->roomName} was not accepted",
             self::VIEWING_PROPOSED => "New viewing time for {$this->roomName}",
             self::VIEWING_CONFIRMED => "Viewing confirmed for {$this->roomName}",
+            self::MESSAGE => "New message from {$this->fromName} about {$this->roomName}",
             default => 'Application update',
         };
     }
@@ -75,6 +79,8 @@ class ApplicationNotice extends Notification
                 : "{$this->fromName} asked to see {$this->roomName} on {$when}. Please confirm this time or pick another one.",
             self::VIEWING_CONFIRMED => "{$this->fromName} confirmed the viewing of {$this->roomName} on {$when}."
                 . ($this->address ? " Place: {$this->address}." : ''),
+            // Privacy: the message itself is never in a notice or an email.
+            self::MESSAGE => "You have a new message from {$this->fromName} about {$this->roomName}. Log in to RSYNC to read it.",
             default => '',
         };
     }
@@ -82,6 +88,12 @@ class ApplicationNotice extends Notification
     /** Where the notice leads: the landlord's Applicants page, or the tenant's Applications section. */
     public function url(): string
     {
+        if ($this->kind === self::MESSAGE) {   // opens the conversation
+            return $this->for === 'landlord'
+                ? route('landlord.applicants') . '?chat=' . $this->applicationId . '#app-' . $this->applicationId
+                : route('tenant.dashboard') . '?chat=' . $this->applicationId . '#applications';
+        }
+
         return $this->for === 'landlord'
             ? route('landlord.applicants') . '#app-' . $this->applicationId
             : route('tenant.dashboard') . '#applications';
@@ -91,10 +103,19 @@ class ApplicationNotice extends Notification
     {
         return (new MailMessage)
             ->subject($this->title())
-            ->greeting('Hello ' . $notifiable->name . ',')
-            ->line($this->sentence())
-            ->action($this->for === 'landlord' ? 'Open my applicants' : 'Open my applications', $this->url())
+            ->greeting('Hello ' . self::plain((string) $notifiable->name) . ',')
+            // Names, room and address are typed by users: as plain text, so "[Pay here](https://…)" in a
+            // name can't become a link in the email (the email body is Markdown).
+            ->line((new self($this->kind, $this->for, $this->applicationId, self::plain($this->roomName), self::plain($this->fromName),
+                $this->viewing, $this->address === null ? null : self::plain($this->address)))->sentence())
+            ->action($this->kind === self::MESSAGE ? 'Read the message' : ($this->for === 'landlord' ? 'Open my applicants' : 'Open my applications'), $this->url())
             ->salutation('— RSYNC Team');
+    }
+
+    /** Text with Markdown's link / emphasis / heading characters escaped (HTML is escaped by the mail view). */
+    private static function plain(string $text): string
+    {
+        return preg_replace('/([\\\\`*_\[\]()#!|~])/', '\\\\$1', $text) ?? $text;
     }
 
     /** Saved in notifications.data (JSON) for the dashboards. */
@@ -107,6 +128,6 @@ class ApplicationNotice extends Notification
             'title' => $this->title(),
             'message' => $this->sentence(),
             'url' => $this->url(),
-        ];
+        ] + $this->extra;
     }
 }

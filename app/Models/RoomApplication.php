@@ -6,6 +6,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One row of `applications` = a user applying for a room.
@@ -90,6 +91,12 @@ class RoomApplication extends Model
     public function room(): BelongsTo
     {
         return $this->belongsTo(Room::class, 'room_id', 'room_id');
+    }
+
+    /** The message thread between the tenant and the landlord (see App\Support\MessageThread). */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(ApplicationMessage::class, 'application_id', 'application_id');
     }
 
     /** Pending or Verified: still open. */

@@ -33,6 +33,7 @@ class TenantDashboardController extends Controller
             ->join('rooms', 'rooms.room_id', '=', 'applications.room_id')
             ->where('applications.user_id', $user->user_id)
             ->select('applications.*', 'rooms.room_name', 'rooms.price', 'rooms.description', 'rooms.address')
+            ->addSelect(['landlord_name' => \App\Models\User::select('name')->whereColumn('users.user_id', 'rooms.owner_id')->limit(1)])   // for Message landlord
             ->addSelect(['cover_image' => RoomImage::select('filename')
                 ->whereColumn('room_images.room_id', 'rooms.room_id')
                 ->orderBy('sort_order')
@@ -68,7 +69,16 @@ class TenantDashboardController extends Controller
         $paidTotal = (float) $payments->where('status', 'Verified')->sum('amount');
         $waitingTotal = (float) $payments->where('status', 'Pending')->sum('amount');
 
+        // Unread messages from the landlord, per application ("2 new" on Message landlord).
+        $unreadMessages = \App\Support\MessageThread::unreadCounts($user, $applications->pluck('application_id'), asLandlord: false);
+        // Closed applications keep a "Read messages" button only when there is something to read.
+        $closedIds = $applications->reject(fn ($a) => $a->isActive())->pluck('application_id');
+        $withMessages = $closedIds->isEmpty() ? [] : \App\Models\ApplicationMessage::whereIn('application_id', $closedIds)
+            ->distinct()->pluck('application_id')->map(fn ($id) => (int) $id)->all();
+
         return view('tenant.dashboard', [
+            'unreadMessages' => $unreadMessages,
+            'withMessages' => $withMessages,
             'notifications' => $notifications,
             'unreadCount' => $unreadCount,
             'nextDue' => $nextDue,

@@ -9,7 +9,10 @@ use App\Models\Room;
 use App\Models\RoomImage;
 use App\Models\Tenancy;
 use App\Support\RoomFilters;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -36,6 +39,14 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        // Chat: at most 20 messages a minute per person (all conversations together), with a plain answer.
+        RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(20)
+            ->by('messages:' . ($request->user()?->user_id ?? $request->ip()))
+            ->response(fn () => response()->json([
+                'status' => 'error',
+                'message' => 'You are sending messages very quickly. Please wait a minute, then try again.',
+            ], 429)));
 
         // The public room list is cached for a minute (RoomFilters::listed()); any change to a room,
         // its photos or its tenants shows up at once.

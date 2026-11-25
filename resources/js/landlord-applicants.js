@@ -3,6 +3,7 @@
 // Windows are native <dialog> elements: focus stays inside, Esc closes, focus returns to the button.
 import './public-nav.js';   // the top bar: account menu and phone Menu
 import { initViewingActions } from './applicant-actions.js';
+import { initChat } from './chat.js';
 
 const page = document.body.dataset;
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -159,3 +160,6 @@ if (m) {
         target.focus({ preventScroll: true });
     }
 }
+
+// ── Messages with one applicant (resources/js/chat.js). A notice link ?chat=12 opens that conversation. ──
+initChat();

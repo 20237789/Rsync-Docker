@@ -4,6 +4,7 @@
 
 @push('head')
 @include('partials.leaflet')
+@vite('resources/css/chat.css')
 @endpush
 
 @section('fonts')
@@ -30,6 +31,7 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
     // Header summary: rooms, free spaces (beds not taken yet) and applicants waiting for an answer.
     $freeSpaces = $rooms->sum(fn ($r) => max(0, max(1, (int) ($r->max_occupants ?? 1)) - (int) $r->current_occupants));
     $waitingTotal = (int) $rooms->sum('waiting_count');
+    $unreadTotal = array_sum($unreadByRoom ?? []);   // new messages from applicants (open applications)
     $plural = fn (int $n, string $one, string $many) => $n . ' ' . ($n === 1 ? $one : $many);
 
     // "Oct 17 – Nov 17, 2026", or with both years when they differ.
@@ -73,7 +75,7 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
     <div class="page-head">
         <div>
             <h1>My rooms</h1>
-            <p class="summary"><strong>{{ $plural($rooms->count(), 'room', 'rooms') }}</strong> · {{ $plural($freeSpaces, 'free space', 'free spaces') }} · {{ $plural($waitingTotal, 'applicant', 'applicants') }} waiting</p>
+            <p class="summary"><strong>{{ $plural($rooms->count(), 'room', 'rooms') }}</strong> · {{ $plural($freeSpaces, 'free space', 'free spaces') }} · {{ $plural($waitingTotal, 'applicant', 'applicants') }} waiting @if ($unreadTotal) · <a class="summary-link" href="{{ route('landlord.applicants') }}">{{ $plural($unreadTotal, 'new message', 'new messages') }}</a>@endif</p>
         </div>
         <button type="button" class="btn btn-amber" data-open-add><i class="bx bx-plus" aria-hidden="true"></i>Add room</button>
     </div>
@@ -110,6 +112,7 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
             $cover = $row->images->sortBy('sort_order')->first();
             $waiting = (int) $row->waiting_count;
             $rid = $row->room_id;
+            $unreadHere = (int) ($unreadByRoom[$rid] ?? 0);
         @endphp
         <article class="rb" id="room-{{ $rid }}" aria-labelledby="room-{{ $rid }}-name">
             <div class="rb-top">
@@ -178,7 +181,7 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
                         data-desc="{{ $row->description }}" data-max="{{ $max }}"
                         data-lat="{{ $row->latitude }}" data-lng="{{ $row->longitude }}"
                         data-address="{{ $row->address }}" data-amenities="{{ json_encode(array_values((array) ($row->amenities ?? []))) }}"><i class="bx bx-pencil" aria-hidden="true"></i>Edit room</button>
-                <button type="button" class="btn btn-line" data-applicants="{{ $rid }}" data-room-name="{{ $row->room_name }}"><i class="bx bx-user-check" aria-hidden="true"></i>Applicants</button>
+                <button type="button" class="btn btn-line" data-applicants="{{ $rid }}" data-room-name="{{ $row->room_name }}"><i class="bx bx-user-check" aria-hidden="true"></i>Applicants @if ($unreadHere)<span class="chat-badge" data-room-badge="{{ $rid }}" data-count="{{ $unreadHere }}">{{ $unreadHere }} new<span class="chat-sr"> {{ $unreadHere === 1 ? 'message' : 'messages' }}</span></span>@endif</button>
                 <button type="button" class="btn-quiet push" data-delete-room="{{ $rid }}" data-room-name="{{ $row->room_name }}" data-tenants="{{ $cur }}" data-photos="{{ $row->images->count() }}"><i class="bx bx-trash" aria-hidden="true"></i>Delete room</button>
             </div>
         </article>
@@ -403,6 +406,9 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
 
 {{-- ══ CONFIRM (delete room, move out, remove photo, verify / reject): Cancel has the focus ══ --}}
 @include('landlord.partials.confirm-dialog')
+
+{{-- ══ MESSAGES with one applicant (opened from the Applicants window) ══ --}}
+@include('partials.chat-dialog', ['side' => 'landlord'])
 
 <footer class="ft">
     <div class="foot-logo">RS<em>Y</em>NC</div>

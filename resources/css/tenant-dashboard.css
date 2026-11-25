@@ -352,3 +352,6 @@ html:has(.tdlg[open]){overflow:hidden;}
     .form{position:static;}
     .card{padding:18px;}
 }
+
+/* Messages with the landlord (partials/chat-button) */
+.app-chat{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}

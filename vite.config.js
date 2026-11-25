@@ -30,6 +30,7 @@ export default defineConfig({
                 'resources/css/info.css',      // RSYNC How it works page (top bar + steps)
                 'resources/js/public-nav.js',  // RSYNC top bar on pages without their own script
                 'resources/js/landlord-applicants.js', // RSYNC landlord Applicants page
+                'resources/css/chat.css',      // RSYNC messages window (landlord pages + tenant dashboard)
                 
             ],
             refresh: true,

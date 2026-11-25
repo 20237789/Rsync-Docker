@@ -72,6 +72,7 @@ class LandlordController extends Controller
             'notifications' => $landlord->notifications()->latest()->limit(30)->get(),
             'unreadCount' => $landlord->unreadNotifications()->count(),
             'slots' => \App\Support\ViewingTime::slots(),   // "Pick another time" for a viewing
+            'unreadByRoom' => \App\Support\MessageThread::unreadByRoom($landlord),   // new messages from applicants, per room
         ]);
     }
 

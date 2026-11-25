@@ -8,6 +8,7 @@ import { createPicker } from './maps.js';
 import { shrinkInput, submitAfterShrinking } from './image-shrink.js';
 import { initViewingActions } from './applicant-actions.js';
 import { initNoticePager } from './notice-pager.js';
+import { initChat } from './chat.js';
 
 const page = document.body.dataset;
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -519,7 +520,22 @@ initViewingActions({
     showError: message => showError($('#apps_err'), message),
 });
 
+// ══ MESSAGES with one applicant (resources/js/chat.js): "Message" on a card opens the conversation ══
+initChat();
+
 $('#applicants_list').addEventListener('click', e => {
+    // Opening a conversation marks its messages as seen: take them off the room card's "new" count too.
+    const chatBtn = e.target.closest('[data-chat]');
+    const seen = Number(chatBtn?.querySelector('[data-chat-badge]')?.textContent.match(/\d+/)?.[0] || 0);
+    const roomBadge = seen && $(`[data-room-badge="${CSS.escape(String(appsRoom.id))}"]`);
+    if (roomBadge) {
+        const left = Math.max(0, Number(roomBadge.dataset.count) - seen);
+        roomBadge.dataset.count = String(left);
+        if (left === 0) roomBadge.remove();
+        else roomBadge.firstChild.textContent = `${left} new`;
+        if (left > 0) roomBadge.querySelector('.chat-sr').textContent = left === 1 ? ' message' : ' messages';
+    }
+
     const verify = e.target.closest('[data-verify]');
     const reject = e.target.closest('[data-reject]');
     const assign = e.target.closest('[data-assign-user]');

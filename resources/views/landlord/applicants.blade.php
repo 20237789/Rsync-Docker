@@ -2,6 +2,10 @@
 
 @section('title', 'Applicants · RSYNC')
 
+@push('head')
+@vite('resources/css/chat.css')
+@endpush
+
 @section('fonts')
 @include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
@@ -22,9 +26,9 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
 <main id="main" class="wrap" tabindex="-1">
     <div class="top-bar">
         <h1>Applicants</h1>
-        <span class="t-count">{{ $rows->count() }} application{{ $rows->count() === 1 ? '' : 's' }}@if ($waiting) · {{ $waiting }} waiting for your answer @endif</span>
+        <span class="t-count">{{ $rows->count() }} application{{ $rows->count() === 1 ? '' : 's' }}@if ($waiting) · {{ $waiting }} waiting for your answer @endif @if ($unreadTotal) · {{ $unreadTotal }} new {{ $unreadTotal === 1 ? 'message' : 'messages' }} @endif</span>
     </div>
-    <p class="ap-help">Everyone who applied to one of your rooms, newest first. Contact them, confirm a time to see the room, then <b>Verify</b> the people you accept and <b>Assign to room</b> to start their contract.</p>
+    <p class="ap-help">Everyone who applied to one of your rooms, newest first. Contact them or send a <b>Message</b>, confirm a time to see the room, then <b>Verify</b> the people you accept and <b>Assign to room</b> to start their contract.</p>
     <p class="form-err" role="alert" id="ap_err" hidden></p>
 
     @if ($rows->isEmpty())
@@ -83,6 +87,9 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
                 <td>{{ $v['applied_words'] ?? '—' }}</td>
                 <td><span class="badge {{ $chip }}">{{ $v['status_word'] }}</span></td>
                 <td class="ap-actions">
+                    @if ($v['chat']['open'])
+                        @include('partials.chat-button', ['chatApp' => $a->application_id, 'chatName' => $v['name'], 'chatRoom' => $a->room?->room_name ?? '', 'chatUnread' => $v['chat']['unread'], 'chatLabel' => 'Message', 'chatSr' => $v['name'], 'chatClass' => 'btn btn-line'])
+                    @endif
                     @if ($a->status === 'Pending')
                         <button type="button" class="btn btn-green" data-verify data-app="{{ $a->application_id }}" data-room="{{ $a->room_id }}" data-user="{{ $a->user_id }}" data-who="{{ $v['name'] }}">Verify<span class="sr"> {{ $v['name'] }}</span></button>
                         <button type="button" class="btn btn-red" data-reject data-app="{{ $a->application_id }}" data-room="{{ $a->room_id }}" data-who="{{ $v['name'] }}">Reject<span class="sr"> {{ $v['name'] }}</span></button>
@@ -91,7 +98,7 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
                     @elseif ($r->reason)
                         <span class="t-sub">{{ $r->reason }}</span>
                     @else
-                        <span class="t-sub">No action needed</span>
+                        <span class="t-sub">No action needed · Chat closed</span>
                     @endif
                 </td>
             </tr>
@@ -132,6 +139,7 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
 
 @include('landlord.partials.viewing-dialog')
 @include('landlord.partials.confirm-dialog')
+@include('partials.chat-dialog', ['side' => 'landlord'])
 
 <footer class="ft">
     <div class="foot-logo">RS<em>Y</em>NC</div>

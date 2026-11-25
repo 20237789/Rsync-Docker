@@ -7,6 +7,7 @@
 @endsection
 
 @push('head')
+@vite('resources/css/chat.css')
 {{-- Hide the other sections right away (before the page script loads) so the page does not jump. --}}
 <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('rsync-side-collapsed')==='1')document.documentElement.classList.add('side-collapsed');}catch(e){}</script>
 @endpush
@@ -418,6 +419,18 @@
                             <div class="room-card-note off">You cancelled this application. Your contact details are hidden from the landlord.</div>
                         @endif
 
+                        {{-- Messages with the landlord: open while the application is; afterwards only to read the history. --}}
+                        @if ($open || in_array((int) $app->application_id, $withMessages, true))
+                            <div class="app-chat">
+                                @include('partials.chat-button', [
+                                    'chatApp' => $app->application_id, 'chatName' => $app->landlord_name ?: 'The landlord', 'chatRoom' => $app->room_name,
+                                    'chatUnread' => (int) ($unreadMessages[$app->application_id] ?? 0),
+                                    'chatLabel' => $open ? 'Message landlord' : 'Read messages', 'chatSr' => 'about ' . $app->room_name,
+                                    'chatClass' => $open ? 'btn btn-ink btn-sm' : 'btn btn-line btn-sm',
+                                ])
+                            </div>
+                        @endif
+
                         @if ($open)
                             <form method="POST" action="{{ route('tenant.applications.cancel', $app->application_id) }}" class="app-cancel" data-cancel-form data-room-name="{{ $app->room_name }}">
                                 @csrf
@@ -480,4 +493,7 @@
         <button type="button" class="btn btn-danger" id="tc_go">Cancel application</button>
     </div>
 </dialog>
+
+{{-- Messages with the landlord of one application. --}}
+@include('partials.chat-dialog', ['side' => 'tenant'])
 @endsection

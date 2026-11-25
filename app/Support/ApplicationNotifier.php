@@ -45,6 +45,57 @@ class ApplicationNotifier
         return new ApplicationNotice($kind, $for, (int) $app->application_id, (string) ($app->room?->room_name ?? 'the room'), $from, $viewing, $address);
     }
 
+    /** At most one email per conversation per this many minutes (per person), however many messages arrive. */
+    public const MESSAGE_EMAIL_GAP = 30;
+
+    /**
+     * A new chat message for $thread's other person. No spam:
+     * - one dashboard notice per conversation while it is unread: a newer message updates it (and moves it to the top);
+     * - an email at most once per MESSAGE_EMAIL_GAP minutes per conversation, after the response.
+     * Neither contains the message. Any failure is logged and never stops the message from being sent.
+     */
+    public static function message(MessageThread $thread): void
+    {
+        try {
+            $to = $thread->other();
+            if (! $to) {
+                return;
+            }
+            $appId = (int) $thread->app->application_id;
+            $for = $thread->side === 'tenant' ? 'landlord' : 'tenant';
+
+            // This person's earlier "new message" notices for this conversation, newest first.
+            $earlier = $to->notifications()
+                ->where('type', ApplicationNotice::class)
+                ->where('data', 'like', '%"kind":"' . ApplicationNotice::MESSAGE . '"%')
+                ->latest()
+                ->limit(50)
+                ->get()
+                ->filter(fn ($n) => (int) ($n->data['application_id'] ?? 0) === $appId)
+                ->values();
+            $lastEmail = $earlier->map(fn ($n) => $n->data['emailed_at'] ?? null)->filter()->sort()->last();
+            $email = ! $lastEmail || \Illuminate\Support\Carbon::parse($lastEmail)->lte(now()->subMinutes(self::MESSAGE_EMAIL_GAP));
+            $emailedAt = $email ? now()->toIso8601String() : $lastEmail;
+
+            $notice = new ApplicationNotice(ApplicationNotice::MESSAGE, $for, $appId, $thread->roomName(), (string) $thread->me->name, extra: ['emailed_at' => $emailedAt]);
+
+            $unread = $earlier->first(fn ($n) => $n->read_at === null);
+            if ($unread) {
+                $unread->forceFill(['data' => $notice->toArray($to), 'created_at' => now(), 'updated_at' => now()])->save();
+            } else {
+                $to->notifyNow($notice, ['database']);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return;
+        }
+
+        if ($email) {
+            self::mailLater($to, $notice);
+        }
+    }
+
     public static function send(User $to, ApplicationNotice $notice): void
     {
         try {
@@ -53,6 +104,12 @@ class ApplicationNotifier
             report($e);
         }
 
+        self::mailLater($to, $notice);
+    }
+
+    /** The email, after the response; a failure is only logged. */
+    private static function mailLater(User $to, ApplicationNotice $notice): void
+    {
         try {
             defer(function () use ($to, $notice) {
                 try {

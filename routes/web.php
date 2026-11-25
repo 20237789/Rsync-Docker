@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminFinanceController;
 use App\Http\Controllers\Admin\AdminMaintenanceController;
+use App\Http\Controllers\Admin\AdminMessageReportController;
 use App\Http\Controllers\Admin\AdminTenantController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\LandlordContractController;
 use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LandlordTenantController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\MessageController;
 use App\Http\Controllers\RoomApplicationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TenantApplicationController;
@@ -74,6 +76,16 @@ Route::middleware('auth')->group(function () {
         Route::post('/account/permit', [AccountController::class, 'uploadPermit'])->middleware('throttle:10,1')->name('account.permit');
         Route::post('/account/documents/{type}', [AccountController::class, 'uploadDocument'])->where('type', '[a-z_]+')->middleware('throttle:10,1')->name('account.documents.upload');
         Route::post('/account/valid-id', [AccountController::class, 'uploadValidId'])->middleware('throttle:10,1')->name('account.valid-id');
+    });
+});
+
+// New: messages about one application, between the tenant who applied and the room's landlord (JSON).
+// Only those two people get an answer (checked in the controller); sending and reporting need a verified email.
+Route::middleware('auth')->prefix('messages')->name('messages.')->group(function () {
+    Route::get('/{application}', [MessageController::class, 'index'])->whereNumber('application')->middleware('throttle:120,1')->name('index');
+    Route::middleware('verified')->group(function () {
+        Route::post('/{application}', [MessageController::class, 'store'])->whereNumber('application')->middleware('throttle:messages')->name('store');
+        Route::post('/report/{message}', [MessageController::class, 'report'])->whereNumber('message')->middleware('throttle:20,1')->name('report');
     });
 });
 
@@ -147,6 +159,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('/tenants', [AdminTenantController::class, 'index'])->name('tenants');   // tenants.php
     Route::get('/finance', [AdminFinanceController::class, 'index'])->name('finance');   // report.php
     Route::get('/maintenance', [AdminMaintenanceController::class, 'index'])->name('maintenance');   // maintainance.php
+    Route::get('/messages', [AdminMessageReportController::class, 'index'])->name('messages');   // new: reported messages
 
     Route::middleware('verified')->group(function () {
         Route::post('/users/{id}/approve', [AdminDashboardController::class, 'approveUser'])->whereNumber('id')->name('users.approve');
@@ -157,6 +170,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
         Route::post('/transactions', [AdminFinanceController::class, 'store'])->name('transactions.store');
         Route::post('/transactions/paid', [AdminFinanceController::class, 'markPaid'])->name('transactions.paid');
         Route::post('/maintenance/status', [AdminMaintenanceController::class, 'updateStatus'])->name('maintenance.status');
+        Route::post('/message-reports/{id}/dismiss', [AdminMessageReportController::class, 'dismiss'])->whereNumber('id')->name('messages.dismiss');
     });
 });
 
