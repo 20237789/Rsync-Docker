@@ -31,3 +31,7 @@
 .pick-hint { font-size: 12px; color: #8e8ea0; }
 .pick-actions { display: flex; gap: 6px; }
 
+
+/* The place picked in the live search ("Near Aurora Hill"): a label on the map, with the near area drawn around it. */
+.near-pin span{display:inline-flex;align-items:center;gap:4px;transform:translate(-50%,-100%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:#111;color:#fff;font:600 12.5px/1.2 'DM Sans',system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none;}
+.near-pin i{font-size:14px;color:#e8a020;}

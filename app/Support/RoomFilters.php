@@ -3,9 +3,9 @@
 namespace App\Support;
 
 use App\Models\Room;
-use App\Support\RoomPhotos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * The room filters of the public pages (home page and /rooms): keyword, location, budget and room type.
@@ -28,6 +28,11 @@ class RoomFilters
         'big' => ['Bed space (5 or more)', 5, null],
     ];
 
+    /** Cache key and lifetime (seconds) of the listed rooms, see listed(). */
+    public const LISTED_CACHE_KEY = 'rooms:listed';
+
+    public const LISTED_CACHE_TTL = 60;
+
     /** Highest budget we accept; anything above is treated as "no limit". */
     private const MAX_PESOS = 1_000_000;
 
@@ -41,6 +46,19 @@ class RoomFilters
 
     public ?string $type = null;
 
+    /** "Near a place": a street or barangay picked from the live search (its name and map point). */
+    public ?string $near = null;
+
+    public ?float $nearLat = null;
+
+    public ?float $nearLng = null;
+
+    /** How far from that place a room may be (km). */
+    public const NEAR_KM = 1.5;
+
+    /** Baguio and its edges; a point outside is ignored. */
+    private const BOUNDS = ['lat' => [16.30, 16.50], 'lng' => [120.50, 120.70]];
+
     /**
      * Everything a public room list needs, shared by the home page and /rooms:
      *   filters  = the filters read from the address bar
@@ -50,13 +68,14 @@ class RoomFilters
      */
     public static function browse(Request $request): array
     {
-        $listed = Room::withListingInfo()->withOpenSlots()->orderByDesc('created_at')->orderByDesc('room_id')->get();
+        $listed = self::listed();
         $areas = self::areas($listed);
         $filters = self::fromRequest($request, array_keys($areas));
 
         $rooms = $filters->name === ''
             ? $listed
-            : $filters->applyKeyword(Room::withListingInfo()->withOpenSlots())->orderByDesc('created_at')->orderByDesc('room_id')->get();
+            // The keyword stays in SQL (same LIKE as before); only the matching ids are read.
+            : $listed->whereIn('room_id', $filters->applyKeyword(Room::query())->pluck('room_id')->all())->values();
 
         return [
             'filters' => $filters,
@@ -64,6 +83,26 @@ class RoomFilters
             'rooms' => $filters->apply($rooms),
             'hasPins' => $listed->contains(fn (Room $r) => $r->hasLocation()),
         ];
+    }
+
+    /**
+     * Every listed room (a free slot, newest first) with its listing info (current_occupants, cover_image).
+     * The home page, /rooms, the live search and the login page all read this one list, so it is
+     * cached for LISTED_CACHE_TTL seconds as plain rows; saving or deleting a room, a photo or a
+     * tenancy clears it (AppServiceProvider). With CACHE_STORE=file these pages need no query at all.
+     */
+    public static function listed(): Collection
+    {
+        $rows = Cache::remember(self::LISTED_CACHE_KEY, self::LISTED_CACHE_TTL, fn () => Room::withListingInfo()->withOpenSlots()
+            ->orderByDesc('created_at')->orderByDesc('room_id')
+            ->toBase()->get()->map(fn ($row) => (array) $row)->all());
+
+        return Room::hydrate($rows);
+    }
+
+    public static function forgetListed(): void
+    {
+        Cache::forget(self::LISTED_CACHE_KEY);
     }
 
     /**
@@ -93,7 +132,7 @@ class RoomFilters
             $found[$type . '|' . $lower] = [$rank, ['type' => $type, 'label' => $label, 'sub' => $sub, 'url' => $url]];
         };
 
-        foreach (Room::withOpenSlots()->orderBy('room_name')->get(['room_id', 'room_name', 'address']) as $room) {
+        foreach (self::listed()->sortBy('room_name', SORT_STRING) as $room) {
             $area = self::areaOf($room->address);
             $add('room', (string) $room->room_name, $area, route('rooms.show', $room->room_id));
             if ($area) {
@@ -132,6 +171,17 @@ class RoomFilters
 
         $type = self::text($request->query('type'));
         $f->type = isset(self::TYPES[$type]) ? $type : null;
+
+        // Near a place (from the live search): both numbers must be real coordinates inside Baguio.
+        $lat = self::text($request->query('near_lat'));
+        $lng = self::text($request->query('near_lng'));
+        if (is_numeric($lat) && is_numeric($lng)
+            && $lat >= self::BOUNDS['lat'][0] && $lat <= self::BOUNDS['lat'][1]
+            && $lng >= self::BOUNDS['lng'][0] && $lng <= self::BOUNDS['lng'][1]) {
+            $f->nearLat = round((float) $lat, 5);
+            $f->nearLng = round((float) $lng, 5);
+            $f->near = mb_substr(trim(self::text($request->query('near'))), 0, 80) ?: 'the place you picked';
+        }
 
         return $f;
     }
@@ -205,7 +255,7 @@ class RoomFilters
      */
     public static function stats(): array
     {
-        $rooms = Room::withOpenSlots()->get();
+        $rooms = self::listed();
 
         return [
             'rooms' => $rooms->count(),
@@ -273,9 +323,30 @@ class RoomFilters
             if ($this->max !== null && $rent > $this->max) {
                 return false;
             }
+            // Near a place: only pinned rooms within NEAR_KM of it.
+            if ($this->near !== null && (! $room->hasLocation() || $this->kmFrom($room) > self::NEAR_KM)) {
+                return false;
+            }
 
             return true;
         })->values();
+    }
+
+    /** Straight-line distance (km) from the "near" place to a pinned room. */
+    public function kmFrom(Room $room): float
+    {
+        $rad = M_PI / 180;
+        $dLat = ((float) $room->latitude - $this->nearLat) * $rad;
+        $dLng = ((float) $room->longitude - $this->nearLng) * $rad;
+        $a = sin($dLat / 2) ** 2 + cos($this->nearLat * $rad) * cos((float) $room->latitude * $rad) * sin($dLng / 2) ** 2;
+
+        return 6371 * 2 * asin(min(1, sqrt($a)));
+    }
+
+    /** The "near" place for the map: ['name', 'lat', 'lng', 'km'], or null. */
+    public function nearPoint(): ?array
+    {
+        return $this->near === null ? null : ['name' => $this->near, 'lat' => $this->nearLat, 'lng' => $this->nearLng, 'km' => self::NEAR_KM];
     }
 
     /** Adds the keyword part to a room query (name or address contains the text, any capitals). */
@@ -291,7 +362,7 @@ class RoomFilters
 
     public function isActive(): bool
     {
-        return $this->name !== '' || $this->area !== null || $this->min !== null || $this->max !== null || $this->type !== null;
+        return $this->name !== '' || $this->area !== null || $this->min !== null || $this->max !== null || $this->type !== null || $this->near !== null;
     }
 
     /** The filters as query-string values (empty ones left out), e.g. for "See all" links. */
@@ -303,6 +374,9 @@ class RoomFilters
             'min' => $this->min,
             'max' => $this->max,
             'type' => $this->type,
+            'near' => $this->near,
+            'near_lat' => $this->nearLat,
+            'near_lng' => $this->nearLng,
         ], fn ($v) => $v !== null && $v !== '');
     }
 
@@ -331,6 +405,9 @@ class RoomFilters
         if ($this->type !== null) {
             $chips[] = [self::TYPES[$this->type][0], array_diff_key($q, ['type' => 1])];
         }
+        if ($this->near !== null) {
+            $chips[] = ['Near ' . $this->near, array_diff_key($q, ['near' => 1, 'near_lat' => 1, 'near_lng' => 1])];
+        }
 
         return $chips;
     }
@@ -345,6 +422,7 @@ class RoomFilters
                 'price' => $r->price,
                 'price_label' => $r->priceLabel(),
                 'rent' => $r->perPersonRent(),
+                'max' => (int) $r->max_occupants,   // the Apply window's "People" limit
                 'area' => self::areaOf($r->address),
                 'image' => $r->cover_image ? RoomPhotos::url($r->cover_image) : null,
                 'lat' => $r->latitude,

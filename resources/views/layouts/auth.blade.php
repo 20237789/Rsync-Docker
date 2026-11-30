@@ -7,7 +7,7 @@
       photo_only → set to 1 for a left panel with only the picture (no text)
       photo_extra → optional content on the picture (login: the three room numbers)
       photo     → optional picture address for the left panel (otherwise auth.css picks one)
-      content   → the white card
+      content   → the form (register and forgot: a white card; login: straight on the background)
 --}}
 @yield('before_html')
 <!DOCTYPE html>
@@ -16,8 +16,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@yield('title') · RSYNC</title>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&family=Inter+Tight:wght@600;800&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600&family=Inter+Tight:wght@600;800'])
+@stack('head')
 @vite(['resources/css/auth.css', 'resources/js/auth.js'])
 </head>
 <body class="page-@yield('page')">

@@ -1,25 +1,16 @@
-@extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css'])
+@extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css', 'js' => 'resources/js/public-nav.js'])
 
 @section('title', 'Contract format · RSYNC')
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 @section('content')
-<nav>
-    <span>RS<em>Y</em>NC</span>
-    <div class="nav-actions">
-        <a href="{{ route('landlord.dashboard') }}">Dashboard</a>
-        <a href="{{ route('account') }}">Account</a>
-        <a href="{{ route('landlord.tenants') }}">Tenants</a>
-        <a href="{{ route('landlord.maintenance') }}">Maintenance</a>
-        <a href="{{ route('logout') }}">Logout</a>
-    </div>
-</nav>
+@include('partials.public-nav', ['skipTo' => 'main'])
 @include('partials.verify-banner')
 
-<div class="wrap">
+<main id="main" class="wrap" tabindex="-1">
     <div class="top-bar">
         <h1>My Contract Format</h1>
         <p class="c-intro">Write your own terms and house rules. Every new tenant you assign gets a contract with these terms. Contracts you already made keep their terms; change one with "Edit contract" on the Tenants page.</p>
@@ -44,5 +35,5 @@
             @if ($savedAt)<span class="t-sub">Last saved {{ $savedAt->format('M j, Y g:i A') }}</span>@endif
         </div>
     </form>
-</div>
+</main>
 @endsection

@@ -152,7 +152,7 @@ class RoomAmenitiesAddressTest extends TestCase
 
         $this->actingAs($me)->get('/landlord/dashboard')->assertOk()
             ->assertSee('7 &quot;Quote&quot; St &lt;b&gt;', false)
-            ->assertDontSee('<b>', false)
+            ->assertDontSee('St <b>', false)   // the address is escaped (the top bar has its own <b> tags)
             ->assertSee('data-amenities="[&quot;wifi&quot;,&quot;cctv&quot;]"', false)
             ->assertSee('name="amenities[]" value="pet_friendly"', false)
             ->assertSee('Pet-friendly');

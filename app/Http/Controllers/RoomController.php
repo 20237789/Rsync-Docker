@@ -5,20 +5,32 @@ namespace App\Http\Controllers;
 use App\Models\Room;
 use App\Support\RoomFilters;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
  * Replaces rooms.php (all rooms) and room_detail.php (one room).
  */
 class RoomController extends Controller
 {
+    /** Room cards per page on /rooms (6 rows of 4 on a laptop). */
+    public const PER_PAGE = 24;
+
     /** GET /rooms — every listed room, with the same filters as the home page (see RoomFilters). rooms.php?name=... still works. */
     public function index(Request $request)
     {
         $browse = RoomFilters::browse($request);
+        $rooms = $browse['rooms'];
+        $page = min(LengthAwarePaginator::resolveCurrentPage(), max(1, (int) ceil($rooms->count() / self::PER_PAGE)));
 
         return view('rooms.index', $browse + [
-            'total' => $browse['rooms']->count(),
-            'mapRooms' => RoomFilters::mapPins($browse['rooms']),
+            // The cards are paged (?page=2, filters kept); the map still shows every matching room.
+            'cards' => new LengthAwarePaginator($rooms->forPage($page, self::PER_PAGE)->values(), $rooms->count(), self::PER_PAGE, $page, [
+                'path' => $request->url(),
+                'query' => $request->query(),
+                'fragment' => 'rooms',
+            ]),
+            'total' => $rooms->count(),
+            'mapRooms' => RoomFilters::mapPins($rooms),
         ]);
     }
 

@@ -250,6 +250,53 @@ html:not(.js) .notice-list{max-height:360px;overflow-y:auto;padding-right:6px;}
 .room-card-note.ok{color:var(--moss);}
 .room-card-note.bad{color:var(--berry);}
 
+.room-card-status.cancelled,.badge-off{background:#e4e7ea;color:#3b4650;}
+.room-card-note.off{color:var(--slate);}
+.app-plans{margin-top:6px;color:var(--night);font-weight:500;}
+/* Seeing the room: amber = your turn, green = set, grey = waiting / passed */
+.tv{display:grid;gap:2px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;}
+.tv-title{display:flex;align-items:flex-start;gap:6px;font-weight:700;line-height:1.35;}
+.tv-title i{font-size:18px;margin-top:1px;flex:none;}
+.tv-sub{font-size:13.5px;color:var(--slate);}
+.tv-do{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+.tv-ask{background:#fdf3dc;border-color:#e9c56f;}
+.tv-ok{background:#e6f2ea;border-color:#a8cdb6;}
+.tv-ok .tv-title{color:var(--moss);}
+.tv-none .tv-title{font-weight:650;}
+.btn-danger{background:var(--berry);color:#fff;}
+.btn-danger:hover{background:#7f1a2a;}
+.btn-danger:disabled,.tdlg .btn:disabled{opacity:.6;cursor:progress;}
+.app-cancel{margin-top:-2px;}
+.btn-quiet{display:inline-flex;align-items:center;min-height:44px;padding:0 2px;border:0;background:none;color:var(--berry);font-weight:650;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+.btn-quiet:hover{color:#7f1a2a;}
+
+/* Windows (viewing time, cancel): native <dialog> */
+.tdlg{position:fixed;inset:0;margin:auto;width:min(520px,calc(100% - 32px));max-height:calc(100dvh - 40px);padding:0;border:0;border-radius:16px;background:var(--paper);color:var(--night);box-shadow:0 24px 60px rgba(0,0,0,.25);overflow:hidden;}
+.tdlg[open]{display:flex;flex-direction:column;}
+.tdlg>form{display:flex;flex-direction:column;min-height:0;flex:1;}
+.tdlg::backdrop{background:rgba(23,32,42,.5);}
+html:has(.tdlg[open]){overflow:hidden;}
+.tdlg.small{width:min(440px,calc(100% - 32px));}
+.tdlg-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px 14px;border-bottom:1px solid var(--line);}
+.tdlg h2{font-size:21px;font-weight:800;font-stretch:80%;line-height:1.2;}
+.tdlg-b{padding:16px 20px;overflow:auto;flex:1;min-height:0;display:grid;gap:12px;}
+.tdlg-b p{color:var(--slate);}
+.tdlg.small .tdlg-b{padding-top:22px;}
+.tdlg-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.tdlg-err{font-size:14px;font-weight:600;color:var(--berry) !important;background:#f9e6e9;border:1px solid #e7b9c0;border-radius:10px;padding:8px 12px;}
+.tdlg-f{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid var(--line);}
+.tdlg.small .tdlg-f{border-top:0;padding-top:4px;}
+@media (max-width:560px){
+    .tdlg-row{grid-template-columns:1fr;}
+    .tdlg-f{flex-direction:column-reverse;align-items:stretch;}
+    .tv-do .btn,.tv-do form{flex:1;}
+    .tv-do form .btn{width:100%;}
+    .tv .btn-sm,.tdlg .btn-sm{min-height:44px;}
+}
+@media (prefers-reduced-motion:reduce){
+    .tdlg,.tdlg *{transition:none !important;animation:none !important;}
+}
+
 .foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--slate);}
 .foot em{font-weight:700;}
 
@@ -297,6 +344,7 @@ html:not(.js) .notice-list{max-height:360px;overflow-y:auto;padding-right:6px;}
     .rs-grid{grid-template-columns:1fr 1fr;gap:12px 20px;}
     .rs-grid .rs-wide{grid-column:1 / -1;order:3;}
     .rs-foot .btn-sun{width:100%;white-space:normal;}
+    .rs-foot .chat-open{width:100%;}
     .glance-rows{grid-template-columns:1fr;}
     .glance-row{grid-template-areas:"icon title badge" ". sub sub";grid-template-columns:auto minmax(0,1fr) auto;}
     .glance-row .badge{margin-top:0;justify-self:end;}
@@ -305,3 +353,6 @@ html:not(.js) .notice-list{max-height:360px;overflow-y:auto;padding-right:6px;}
     .form{position:static;}
     .card{padding:18px;}
 }
+
+/* Messages with the landlord (partials/chat-button) */
+.app-chat{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}

@@ -3,8 +3,7 @@
 @section('title', 'Admin Dashboard · RSYNC')
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500'])
 @endsection
 
 @section('content')
@@ -103,6 +102,7 @@
                 </tbody>
             </table>
         </div>
+        {{ $pendingUsers->links('partials.pagination') }}
     </div>
 
     <!-- VERIFY PAYMENTS -->

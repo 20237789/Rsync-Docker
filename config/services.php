@@ -48,6 +48,7 @@ return [
     // RSYNC emails through Brevo's API (MAIL_MAILER=brevo). The key goes in .env / Render only.
     'brevo' => [
         'key' => env('BREVO_API_KEY'),
+        'timeout' => (int) env('BREVO_TIMEOUT', 10),   // seconds
     ],
 
 ];

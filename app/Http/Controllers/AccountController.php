@@ -108,6 +108,7 @@ class AccountController extends Controller
         }
 
         $user->password = Hash::make($data['password']);
+        $user->setRememberToken(\Illuminate\Support\Str::random(60));   // logs out "Keep me logged in" on other devices
         $user->save();
 
         // New session id, so an old copied session cookie stops working.

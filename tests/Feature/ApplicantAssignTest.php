@@ -75,8 +75,8 @@ class ApplicantAssignTest extends TestCase
         $this->assertFalse($apps['Pending']['can_assign']);
         $this->assertNull($apps['Pending']['reason']);
         $this->assertFalse($apps['Rejected']['can_assign']);
-        // Old fields are still there.
-        $this->assertSame(['application_id', 'user_id', 'status', 'applied_at', 'name', 'email', 'can_assign', 'reason'], array_keys($apps['Free']));
+        // Old fields are still there (next to the new contact, answers and viewing fields).
+        $this->assertSame([], array_diff(['application_id', 'user_id', 'status', 'applied_at', 'name', 'can_assign', 'reason'], array_keys($apps['Free'])));
     }
 
     public function test_full_room_cannot_assign(): void
@@ -120,9 +120,12 @@ class ApplicantAssignTest extends TestCase
     public function test_page_script_has_the_assign_button(): void
     {
         $js = file_get_contents(resource_path('js/landlord-dashboard.js'));
+        // The cards of the Applicants window are built by the server (one template for the window and the page).
+        $card = file_get_contents(resource_path('views/landlord/partials/applicant-card.blade.php'));
 
-        $this->assertStringContainsString('Assign to room', $js);
-        $this->assertStringContainsString('esc(app.reason', $js);
-        $this->assertStringContainsString('window.openAssign = function (rid, userId)', $js);
+        $this->assertStringContainsString('Assign to room', $card);
+        $this->assertStringContainsString("{{ \$reason ?? 'Cannot assign' }}", $card);
+        $this->assertStringContainsString('app.card', $js);
+        $this->assertStringContainsString('window.openAssign = function (roomId, roomName, userId', $js);
     }
 }

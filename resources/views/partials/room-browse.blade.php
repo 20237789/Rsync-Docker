@@ -2,7 +2,7 @@
     Room results: cards on the left, a map that stays in view on the right (home page and /rooms).
     On phones and tablets a List / Map switch shows one or the other.
 
-    $cards    = the rooms to show as cards        $total   = how many rooms match the filters
+    $cards    = the rooms to show as cards (a collection, or a paginator on /rooms)   $total = how many rooms match the filters
     $filters  = App\Support\RoomFilters           $mapRooms = pins (RoomFilters::mapPins)
     $hasPins  = any listed room has a pin (no pins at all = no map)
     $baseUrl  = this page without filters ("Clear filters")
@@ -11,7 +11,7 @@
 @php
     $user = auth()->user();
     // A tenant who already rents a room can't apply for another; landlords and admins don't apply at all.
-    $canApply = ! $user || ($user->role === 'tenant' && ! $user->activeTenancy());
+    $canApply = ! $user || ($user->role === 'tenant' && ! $user->tenancies()->where('status', 'Active')->exists());
     $chips = $filters->chips();
     $noun = fn (int $n) => $n === 1 ? 'room' : 'rooms';
 @endphp
@@ -55,7 +55,11 @@
                 <div class="empty">
                     @if ($filters->isActive())
                         <h3>No rooms found.</h3>
-                        <p>Nothing matches all of your filters. Try a higher budget, “Any location” or “Any room type”.</p>
+                        @if ($filters->near !== null)
+                            <p>No rooms within {{ \App\Support\RoomFilters::NEAR_KM }} km of {{ $filters->near }} yet. Try a nearby place, or remove “Near {{ $filters->near }}”.</p>
+                        @else
+                            <p>Nothing matches all of your filters. Try a higher budget, “Any location” or “Any room type”.</p>
+                        @endif
                         <a class="empty-btn" href="{{ $baseUrl }}">Clear filters and see all rooms</a>
                     @else
                         <h3>No rooms listed yet.</h3>
@@ -68,6 +72,9 @@
                         @include('partials.room-card', ['r' => $r, 'withApply' => $canApply])
                     @endforeach
                 </div>
+                @if ($cards instanceof \Illuminate\Contracts\Pagination\Paginator)
+                    {{ $cards->links('partials.pagination') }}
+                @endif
                 @if (isset($moreUrl) && $cards->count() < $total)
                     <a class="more-link" href="{{ $moreUrl }}">See all {{ $total }} {{ $noun($total) }} <i class="bx bx-right-arrow-alt" aria-hidden="true"></i></a>
                 @endif
@@ -76,11 +83,16 @@
 
         @if ($hasPins)
             <div class="browse-map" id="map">
-                <div id="rooms-map" data-rooms='@json($mapRooms)' role="region" aria-label="Map of the rooms"></div>
-                @if ($mapRooms->isEmpty() && $total > 0)
+                <div id="rooms-map" data-rooms='@json($mapRooms)' data-near='@json($filters->nearPoint())' role="region" aria-label="Map of the rooms"></div>
+                @if ($filters->near !== null && $total === 0)
+                    <p class="map-note">No rooms within {{ \App\Support\RoomFilters::NEAR_KM }} km of {{ $filters->near }} yet.</p>
+                @elseif ($mapRooms->isEmpty() && $total > 0)
                     <p class="map-note">None of these rooms has a map pin yet.</p>
                 @endif
             </div>
         @endif
     </div>
 </section>
+@if ($user?->role === 'tenant' && $canApply)
+    @include('partials.apply-dialog')
+@endif

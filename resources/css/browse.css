@@ -9,18 +9,16 @@
 .f-field{display:flex;flex-direction:column;gap:5px;min-width:0;}
 .f-label{font-size:12px;font-weight:500;color:var(--ink2);padding-left:2px;white-space:nowrap;}
 .f-box{position:relative;display:flex;align-items:center;min-width:0;}
-.f-box>i,.f-peso{position:absolute;left:11px;font-size:17px;color:var(--ink3);pointer-events:none;}
-.f-peso{font-size:14px;}
+.f-box>i{position:absolute;left:11px;font-size:17px;color:var(--ink3);pointer-events:none;}
 .f-box input,.f-box select{width:100%;min-width:0;height:44px;padding:0 12px 0 34px;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1.5px solid transparent;border-radius:10px;outline:none;transition:.15s;}
 .f-box select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238e8ea0' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;}
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c5c6b' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;}
 .f-box input:hover,.f-box select:hover{border-color:var(--border);}
 .f-box input:focus,.f-box select:focus{border-color:var(--amber);background-color:#fff;box-shadow:0 0 0 3px rgba(232,160,32,.15);}
-.f-range{display:flex;align-items:center;gap:6px;}
-.f-range .f-box{flex:1;}
-.f-range input{padding-left:26px;padding-right:6px;-moz-appearance:textfield;}
-.f-range input::-webkit-inner-spin-button,.f-range input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
-.f-dash{color:var(--ink3);}
+.f-upto-text{position:absolute;left:12px;font-size:15px;font-weight:600;color:var(--ink);pointer-events:none;}
+.f-upto input{padding-left:72px;padding-right:8px;font-size:15px;-moz-appearance:textfield;}
+.f-upto input::placeholder{color:#6a6a78;}
+.f-upto input::-webkit-inner-spin-button,.f-upto input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
 /* Narrow version (home page search card): keyword / location + room type / budget / Search */
 .filters.filters--stacked{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;}
 .filters--stacked .f-key,.filters--stacked .f-budget,.filters--stacked .f-go{grid-column:1/-1;}
@@ -31,7 +29,7 @@
 .f-go i{font-size:17px;}
 
 /* ── Results head: count, active filters, List / Map ── */
-.browse{width:min(1680px,100% - 64px);margin:0 auto;padding:28px 0 48px;scroll-margin-top:72px;}
+.browse{width:min(1680px,100% - 64px);margin:0 auto;padding:28px 0 48px;scroll-margin-top:84px;}
 .browse-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:16px;}
 .browse-sum{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;}
 .browse-title{font-family:'Syne',sans-serif;font-size:24px;font-weight:800;letter-spacing:-.4px;}
@@ -53,7 +51,7 @@
 .has-map .browse-body{grid-template-columns:minmax(0,3fr) minmax(0,2fr);}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;}
 .has-map .grid{grid-template-columns:repeat(3,minmax(0,1fr));}
-.browse-map{position:sticky;top:78px;height:calc(100vh - 94px);min-height:420px;max-height:880px;}
+.browse-map{position:sticky;top:88px;height:calc(100vh - 104px);min-height:420px;max-height:880px;}
 #rooms-map{height:100%;}
 .map-note{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:1;background:#fff;border-radius:999px;padding:7px 14px;font-size:13px;color:var(--ink2);box-shadow:0 4px 14px rgba(0,0,0,.1);white-space:nowrap;}
 .more-link{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:16px;padding:12px;border:1.5px dashed var(--border-strong,rgba(0,0,0,.14));border-radius:12px;font-size:14px;font-weight:500;color:var(--ink);}
@@ -131,7 +129,7 @@
     .map-ready .view-toggle{display:inline-flex;}
     .has-map .browse-body{grid-template-columns:minmax(0,1fr);}
     .has-map .grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));}
-    .browse-map{display:none;position:relative;top:auto;height:calc(100svh - 150px);min-height:360px;}
+    .browse-map{display:none;position:relative;top:auto;height:calc(100svh - 220px);min-height:360px;}
     .browse[data-view="map"] .browse-map{display:block;}
     .browse[data-view="map"] .browse-list{display:none;}
 }
@@ -143,7 +141,7 @@
     .browse-title{font-size:20px;}
     .view-toggle{order:-1;margin-left:0;width:100%;}
     .view-toggle button{flex:1;justify-content:center;}
-    .browse-map{height:calc(100svh - 190px);}
+    .browse-map{height:calc(100svh - 260px);}
 }
 @media (max-width:520px){
     .has-map .grid,.grid{grid-template-columns:1fr;gap:10px;}
@@ -179,3 +177,10 @@
 /* The home search card scrolls on short screens; let the open list hang outside it instead of being cut off. */
 .search-card:has(.suggest:not([hidden])){overflow:visible;}
 @media (min-width:761px){ .suggest{right:auto;min-width:100%;width:max-content;max-width:min(420px,90vw);} }
+
+/* Previous / Next under the room cards on /rooms (partials/pagination) */
+.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:24px 0 8px;}
+.pager-btn{display:inline-flex;align-items:center;height:40px;padding:0 18px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:14px;font-weight:500;color:var(--ink);text-decoration:none;transition:.15s;}
+a.pager-btn:hover{border-color:var(--ink);}
+.pager-btn.is-off{color:var(--ink3);opacity:.6;}
+.pager-info{font-size:14px;color:var(--ink3);}

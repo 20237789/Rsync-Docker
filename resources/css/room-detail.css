@@ -1,15 +1,12 @@
+@import './public-nav.css';
+@import './apply-dialog.css';   /* the Apply window */
 *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 :root {
-    --bg:#f5f5f0; --card:#fff; --ink:#111118; --muted:#6b7280; --border:#e5e7eb;
+    --bg:#f5f5f0; --card:#fff; --ink:#111118; --muted:#596170; --border:#e5e7eb;
     --green:#16a34a; --red:#dc2626; --radius:12px; --shadow:0 2px 12px rgba(0,0,0,.06);
 }
 body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--ink); }
 
-nav { position:sticky; top:0; z-index:99; display:flex; align-items:center; justify-content:space-between; padding:0 60px; height:56px; background:#fff; border-bottom:1px solid var(--border); }
-.logo { font-weight:800; font-size:17px; color:var(--ink); letter-spacing:.5px; }
-.nav-links { display:flex; gap:24px; }
-.nav-links a { text-decoration:none; color:var(--muted); font-size:14px; font-weight:500; }
-.nav-links a:hover { color:var(--ink); }
 
 .wrap { width:90%; max-width:1100px; margin:36px auto 60px; }
 
@@ -69,7 +66,7 @@ nav { position:sticky; top:0; z-index:99; display:flex; align-items:center; just
 
 footer { text-align:center; padding:24px; color:var(--muted); font-size:12px; border-top:1px solid var(--border); }
 @media(max-width:768px) {
-    nav{padding:0 20px;} .wrap{width:96%;}
+    .wrap{width:96%;}
     .layout{grid-template-columns:1fr;}
 }
 /* Price type hint under the price (per person / whole room split) */

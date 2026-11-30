@@ -3,8 +3,7 @@
 @section('title', 'Tenants & Contracts · RSYNC')
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500'])
 @endsection
 
 @section('content')
@@ -24,7 +23,7 @@
     <div class="card" id="tenants">
         <div class="card-header">
             <h2>Tenant Details</h2>
-            <span class="card-sub">{{ $tenants->count() }} tenant accounts</span>
+            <span class="card-sub">{{ $tenants->total() }} tenant accounts</span>
         </div>
         <div class="tbl-wrap">
             <table>
@@ -45,6 +44,7 @@
                 </tbody>
             </table>
         </div>
+        {{ $tenants->links('partials.pagination') }}
     </div>
 
     <!-- B. CONTRACT DETAILS -->
@@ -83,6 +83,7 @@
                 </tbody>
             </table>
         </div>
+        {{ $contracts->links('partials.pagination') }}
     </div>
 
     <!-- C. UPDATE CONTRACT DETAILS -->
@@ -129,7 +130,7 @@
             <table>
                 <thead><tr><th>Contract ID</th><th>Tenant Name</th><th>Room</th><th>Status</th><th>Change To</th></tr></thead>
                 <tbody>
-                @forelse ($active as $c)
+                @forelse ($statusRows as $c)
                     <tr>
                         <td>{{ \App\Http\Controllers\Admin\AdminTenantController::code($c->tenant_id) }}</td>
                         <td>{{ $c->user?->name ?? '—' }}</td>
@@ -154,6 +155,7 @@
                 </tbody>
             </table>
         </div>
+        {{ $statusRows->links('partials.pagination') }}
     </div>
 </div>
 @endsection

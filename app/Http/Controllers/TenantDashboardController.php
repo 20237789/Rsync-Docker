@@ -20,7 +20,7 @@ class TenantDashboardController extends Controller
         $user = $request->user();
 
         // "Your Applied Rooms": the tenant's Active rentals, oldest start first (same query as before).
-        $bookings = Tenancy::with(['room' => fn ($q) => $q->withListingInfo()])
+        $bookings = Tenancy::with(['room' => fn ($q) => $q->withListingInfo(), 'room.owner:user_id,name'])
             ->where('user_id', $user->user_id)
             ->where('status', 'Active')
             ->orderBy('start_date')
@@ -32,7 +32,8 @@ class TenantDashboardController extends Controller
         $applications = RoomApplication::query()
             ->join('rooms', 'rooms.room_id', '=', 'applications.room_id')
             ->where('applications.user_id', $user->user_id)
-            ->select('applications.*', 'rooms.room_name', 'rooms.price', 'rooms.description')
+            ->select('applications.*', 'rooms.room_name', 'rooms.price', 'rooms.description', 'rooms.address')
+            ->addSelect(['landlord_name' => \App\Models\User::select('name')->whereColumn('users.user_id', 'rooms.owner_id')->limit(1)])   // for Message landlord
             ->addSelect(['cover_image' => RoomImage::select('filename')
                 ->whereColumn('room_images.room_id', 'rooms.room_id')
                 ->orderBy('sort_order')
@@ -68,7 +69,23 @@ class TenantDashboardController extends Controller
         $paidTotal = (float) $payments->where('status', 'Verified')->sum('amount');
         $waitingTotal = (float) $payments->where('status', 'Pending')->sum('amount');
 
+        // Unread messages from the landlord, per application ("2 new" on Message landlord) and per contract (My room).
+        $unreadMessages = \App\Support\MessageThread::unreadCounts($user, $applications->pluck('application_id'), asLandlord: false);
+        $unreadTenancy = \App\Support\MessageThread::unreadCounts($user, $bookings->pluck('tenant_id'), asLandlord: false, kind: \App\Support\MessageThread::TENANCY);
+        // Applications that became a contract: their conversation is read-only now ("Read messages").
+        $archivedApps = $applications->isEmpty() ? []
+            : \App\Support\MessageThread::archivedApplicationIds($applications,
+                Tenancy::where('user_id', $user->user_id)->get(['tenant_id', 'user_id', 'room_id', 'application_id']));
+        // Closed applications keep a "Read messages" button only when there is something to read.
+        $closedIds = $applications->filter(fn ($a) => ! $a->isActive() || in_array((int) $a->application_id, $archivedApps, true))->pluck('application_id');
+        $withMessages = $closedIds->isEmpty() ? [] : \App\Models\ApplicationMessage::whereIn('application_id', $closedIds)
+            ->distinct()->pluck('application_id')->map(fn ($id) => (int) $id)->all();
+
         return view('tenant.dashboard', [
+            'unreadMessages' => $unreadMessages,
+            'unreadTenancy' => $unreadTenancy,
+            'archivedApps' => $archivedApps,
+            'withMessages' => $withMessages,
             'notifications' => $notifications,
             'unreadCount' => $unreadCount,
             'nextDue' => $nextDue,
@@ -80,6 +97,8 @@ class TenantDashboardController extends Controller
             'payments' => $payments,
             'msg' => $isErr ? substr($msg, 4) : $msg,
             'isErr' => $isErr,
+            'slots' => \App\Support\ViewingTime::slots(),
+            'viewingReopen' => $request->session()->get('viewing_reopen'),   // a time that was refused: open its window again
         ]);
     }
 

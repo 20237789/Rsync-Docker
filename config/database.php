@@ -95,9 +95,20 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'public',
+            // Remote Supabase from the Philippines: every round trip costs 150-300 ms. See docs/PERFORMANCE.md.
+            // timezone + search_path are sent together in ONE statement per connection (App\Database\PostgresConnector).
+            // Leave either empty (DB_TIMEZONE= / DB_SEARCH_PATH=) to skip it, e.g. on the transaction pooler (port 6543)
+            // after `ALTER ROLE postgres SET timezone = 'Asia/Manila'`.
+            'search_path' => env('DB_SEARCH_PATH', 'public') ?: null,
             'sslmode' => env('DB_SSLMODE', 'prefer'),
-            'timezone' => env('DB_TIMEZONE', 'Asia/Manila'),
+            'timezone' => env('DB_TIMEZONE', 'Asia/Manila') ?: null,
+            'options' => extension_loaded('pdo_pgsql') ? [
+                // true = one round trip per query instead of two (prepare + execute). Required on Supabase's
+                // transaction pooler (port 6543), which cannot keep server-side prepared statements.
+                PDO::ATTR_EMULATE_PREPARES => (bool) env('DB_EMULATE_PREPARES', false),
+                // true = keep the TCP/TLS connection open between requests (per PHP worker). Use with the pooler.
+                PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENT', false),
+            ] : [],
         ],
 
         'sqlsrv' => [

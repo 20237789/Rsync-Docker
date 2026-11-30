@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminFinanceController;
 use App\Http\Controllers\Admin\AdminMaintenanceController;
+use App\Http\Controllers\Admin\AdminMessageReportController;
 use App\Http\Controllers\Admin\AdminTenantController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
@@ -15,12 +16,18 @@ use App\Http\Controllers\LandlordContractController;
 use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LandlordTenantController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\MessageController;
+use App\Http\Controllers\NoticeController;
 use App\Http\Controllers\RoomApplicationController;
 use App\Http\Controllers\RoomController;
+use App\Http\Controllers\TenantApplicationController;
 use App\Http\Controllers\TenantDashboardController;
 use App\Http\Controllers\TenantRequestController;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /*
 | RSYNC routes. Each legacy .php page gets a route as it is migrated.
@@ -29,9 +36,12 @@ use Illuminate\Support\Facades\Route;
 // Public pages (index.php, rooms.php, room_detail.php)
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/rooms', [RoomController::class, 'index'])->name('rooms.index');
-Route::get('/rooms/suggest', [RoomController::class, 'suggest'])->middleware('throttle:120,1')->name('rooms.suggest');   // before /rooms/{id}
+// Live search (every keystroke): no session, so no session read/write per key; throttled per IP.
+Route::get('/rooms/suggest', [RoomController::class, 'suggest'])->middleware('throttle:120,1')->name('rooms.suggest')   // before /rooms/{id}
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class]);
 Route::get('/rooms/{id}', [RoomController::class, 'show'])->name('rooms.show');
 Route::post('/rooms/apply', [RoomApplicationController::class, 'store'])->middleware('throttle:20,1')->name('rooms.apply');
+Route::view('/how-it-works', 'how-it-works')->name('how');   // new: the steps for tenants and landlords, in plain words
 
 // Login / logout (login.php, logout.php)
 Route::get('/login', [LoginController::class, 'show'])->name('login');
@@ -70,6 +80,26 @@ Route::middleware('auth')->group(function () {
     });
 });
 
+// New: messages about one application, between the tenant who applied and the room's landlord (JSON).
+// Only those two people get an answer (checked in the controller); sending and reporting need a verified email.
+// Also about one running contract (/messages/tenancy/{tenancy}): only its tenant and the room's owner.
+Route::middleware('auth')->prefix('messages')->name('messages.')->group(function () {
+    Route::get('/tenancy/{tenancy}', [MessageController::class, 'tenancyIndex'])->whereNumber('tenancy')->middleware('throttle:120,1')->name('tenancy.index');
+    Route::get('/{application}', [MessageController::class, 'index'])->whereNumber('application')->middleware('throttle:120,1')->name('index');
+    Route::middleware('verified')->group(function () {
+        Route::post('/tenancy/{tenancy}', [MessageController::class, 'tenancyStore'])->whereNumber('tenancy')->middleware('throttle:messages')->name('tenancy.store');
+        Route::post('/{application}', [MessageController::class, 'store'])->whereNumber('application')->middleware('throttle:messages')->name('store');
+        Route::post('/report/{message}', [MessageController::class, 'report'])->whereNumber('message')->middleware('throttle:20,1')->name('report');
+    });
+});
+
+// New: the bell in the top bar. Only the person's own notices; the list is loaded when the bell opens (JSON).
+Route::middleware('auth')->prefix('notices')->name('notices.')->group(function () {
+    Route::get('/', [NoticeController::class, 'index'])->middleware('throttle:60,1')->name('index');
+    Route::post('/read', [NoticeController::class, 'readAll'])->middleware('throttle:30,1')->name('read');
+    Route::get('/{id}', [NoticeController::class, 'open'])->where('id', '[0-9a-fA-F-]{36}')->name('open');   // marks it read, then goes to its page
+});
+
 // Printable rental agreement: the tenant, the room's landlord and admins (checked in the controller).
 Route::get('/contracts/{tenancy}', [ContractController::class, 'show'])->middleware('auth')->whereNumber('tenancy')->name('contracts.show');
 // The tenant of the contract accepts it ("I agree"); checked again in the controller.
@@ -92,6 +122,12 @@ Route::middleware('role:tenant')->group(function () {
         Route::post('/tenant/maintenance', [TenantRequestController::class, 'storeMaintenance'])->name('tenant.maintenance.store');
         Route::post('/tenant/payments', [TenantRequestController::class, 'storePayment'])->name('tenant.payments.store');
         Route::post('/tenant/notifications/read', [TenantDashboardController::class, 'markNotificationsRead'])->name('tenant.notifications.read');
+        // New: the tenant's own applications (cancel, viewing time).
+        Route::middleware('throttle:20,1')->whereNumber('id')->group(function () {
+            Route::post('/tenant/applications/{id}/cancel', [TenantApplicationController::class, 'cancel'])->name('tenant.applications.cancel');
+            Route::post('/tenant/applications/{id}/viewing/accept', [TenantApplicationController::class, 'acceptViewing'])->name('tenant.applications.viewing.accept');
+            Route::post('/tenant/applications/{id}/viewing/propose', [TenantApplicationController::class, 'proposeViewing'])->name('tenant.applications.viewing.propose');
+        });
     });
 });
 
@@ -100,6 +136,7 @@ Route::middleware('role:landlord,sublessor')->prefix('landlord')->name('landlord
     Route::get('/dashboard', [LandlordController::class, 'index'])->name('dashboard');
     Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance');   // maintenance.php
     Route::get('/tenants', [LandlordTenantController::class, 'page'])->name('tenants');   // new: my current tenants
+    Route::get('/applicants', [LandlordTenantController::class, 'applicantsPage'])->name('applicants');   // new: everyone who applied to my rooms
     Route::get('/contract', [LandlordContractController::class, 'template'])->name('contract');   // new: my contract format
     Route::get('/contract/preview', [LandlordContractController::class, 'preview'])->name('contract.preview');
     Route::get('/contracts/{tenancy}/edit', [LandlordContractController::class, 'edit'])->whereNumber('tenancy')->name('contracts.edit');
@@ -120,6 +157,10 @@ Route::middleware('role:landlord,sublessor')->prefix('landlord')->name('landlord
         Route::post('/tenants/remove', [LandlordTenantController::class, 'remove'])->name('tenants.remove');
         Route::post('/applications/verify', [LandlordTenantController::class, 'verify'])->name('applications.verify');
         Route::post('/applications/reject', [LandlordTenantController::class, 'reject'])->name('applications.reject');
+        // New: the viewing time an applicant asked for (confirm it, or pick another time).
+        Route::post('/applications/viewing/confirm', [LandlordTenantController::class, 'confirmViewing'])->middleware('throttle:30,1')->name('applications.viewing.confirm');
+        Route::post('/applications/viewing/propose', [LandlordTenantController::class, 'proposeViewing'])->middleware('throttle:30,1')->name('applications.viewing.propose');
+        Route::post('/notifications/read', [LandlordController::class, 'markNotificationsRead'])->name('notifications.read');
     });
 });
 
@@ -129,6 +170,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
     Route::get('/tenants', [AdminTenantController::class, 'index'])->name('tenants');   // tenants.php
     Route::get('/finance', [AdminFinanceController::class, 'index'])->name('finance');   // report.php
     Route::get('/maintenance', [AdminMaintenanceController::class, 'index'])->name('maintenance');   // maintainance.php
+    Route::get('/messages', [AdminMessageReportController::class, 'index'])->name('messages');   // new: reported messages
 
     Route::middleware('verified')->group(function () {
         Route::post('/users/{id}/approve', [AdminDashboardController::class, 'approveUser'])->whereNumber('id')->name('users.approve');
@@ -139,6 +181,7 @@ Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function
         Route::post('/transactions', [AdminFinanceController::class, 'store'])->name('transactions.store');
         Route::post('/transactions/paid', [AdminFinanceController::class, 'markPaid'])->name('transactions.paid');
         Route::post('/maintenance/status', [AdminMaintenanceController::class, 'updateStatus'])->name('maintenance.status');
+        Route::post('/message-reports/{id}/dismiss', [AdminMessageReportController::class, 'dismiss'])->whereNumber('id')->name('messages.dismiss');
     });
 });
 

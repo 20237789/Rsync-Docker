@@ -1,5 +1,8 @@
 // RSYNC tenant dashboard: switch between sections, and the slide-in menu on phones/tablets.
 // Without JavaScript every section simply shows one after another.
+import { initNoticePager } from './notice-pager.js';
+import { initChat } from './chat.js';
+
 document.documentElement.classList.add('js');
 
 const panels = [...document.querySelectorAll('[data-panel]')];
@@ -41,6 +44,15 @@ let back = null;
 try { back = sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ }
 
 show(location.hash.slice(1) || back || 'overview', false);
+
+// A link to a section on this same page (e.g. a notice "…/tenant/dashboard#applications") only changes the #hash:
+// switch to that section too.
+window.addEventListener('hashchange', () => {
+    const name = location.hash.slice(1);
+    if (!panels.some(p => p.dataset.panel === name)) return;
+    show(name, true);
+    window.scrollTo({ top: 0 });
+});
 
 // Slide-in menu (phones and tablets). On laptops the menu is always on screen.
 const isOpen = () => side?.classList.contains('is-open');
@@ -125,25 +137,91 @@ if (side) {
 }
 
 // Notifications box: show 3 at a time, with Newer / Older buttons.
-const noticeList = document.getElementById('notice-list');
-const pager = document.querySelector('.notice-pager');
-if (noticeList && pager) {
-    const items = [...noticeList.children];
-    const per = Number(noticeList.dataset.perPage) || 3;
-    const pages = Math.ceil(items.length / per);
-    const prev = pager.querySelector('[data-notice-prev]');
-    const next = pager.querySelector('[data-notice-next]');
-    const pos = pager.querySelector('.notice-pos');
-    let page = 0;
-    const render = () => {
-        items.forEach((li, i) => { li.hidden = Math.floor(i / per) !== page; });
-        const from = page * per + 1, to = Math.min(items.length, from + per - 1);
-        pos.textContent = from === to ? `${from} of ${items.length}` : `${from}–${to} of ${items.length}`;
-        prev.disabled = page === 0;
-        next.disabled = page === pages - 1;
-    };
-    prev.addEventListener('click', () => { if (page > 0) { page--; render(); } });
-    next.addEventListener('click', () => { if (page < pages - 1) { page++; render(); } });
-    pager.hidden = false;
-    render();
+initNoticePager(document.getElementById('notice-list'), document.querySelector('.notice-pager'));
+
+// ── Applications: ask for a viewing time, and cancel an application ──
+// Native <dialog> windows: focus stays inside, Esc closes, focus goes back to the button that opened them.
+const tOpeners = new WeakMap();
+function openTDialog(dlg, focusEl) {
+    if (!dlg.open) {
+        tOpeners.set(dlg, document.activeElement);
+        dlg.showModal();
+    }
+    (focusEl || dlg.querySelector('[autofocus]') || dlg.querySelector('[data-tdlg-close]'))?.focus();
 }
+document.querySelectorAll('dialog.tdlg').forEach(dlg => {
+    dlg.addEventListener('close', () => {
+        const back = tOpeners.get(dlg);
+        if (back && document.contains(back)) back.focus();
+    });
+    dlg.querySelectorAll('[data-tdlg-close]').forEach(b => b.addEventListener('click', () => dlg.close()));
+    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+});
+
+const tvDlg = document.getElementById('tViewingDialog');
+const tvForm = document.getElementById('tViewingForm');
+if (tvDlg && tvForm) {
+    const date = document.getElementById('tv_date');
+    const time = document.getElementById('tv_time');
+    const err = document.getElementById('tv_err');
+    const setErr = m => { err.textContent = m || ''; err.hidden = !m; };
+
+    const openPick = (d, message = '') => {
+        tvForm.action = tvForm.dataset.urlTemplate.replace('/0/', `/${encodeURIComponent(d.tPick)}/`);
+        const has = Boolean(d.current);
+        document.getElementById('tv-title').textContent = has ? 'Pick another time' : 'Pick a time to see the room';
+        document.getElementById('tv-who').textContent = has
+            ? `${d.roomName}: the current time is ${d.current}. Choose a new day and time.`
+            : `${d.roomName}: choose a day and time that suits you.`;
+        const ahead = d.date && d.time && new Date(`${d.date}T${d.time}`) > new Date();
+        date.value = ahead ? d.date : '';
+        time.value = ahead ? d.time : '';
+        setErr(message);
+        openTDialog(tvDlg, date);
+    };
+
+    document.querySelectorAll('[data-t-pick]').forEach(btn => btn.addEventListener('click', () => openPick(btn.dataset)));
+
+    tvForm.addEventListener('submit', e => {
+        let msg = '';
+        if (!date.value || !time.value) msg = 'Please choose a day and a time.';
+        else if (date.value < date.min || date.value > date.max) msg = 'Please choose a day within the next 30 days.';
+        else if (new Date(`${date.value}T${time.value}`) <= new Date()) msg = 'That time has already passed. Please choose a later time.';
+        if (msg) {
+            e.preventDefault();
+            setErr(msg);
+            (date.value ? time : date).focus();
+            return;
+        }
+        try { sessionStorage.setItem(KEY, 'applications'); } catch (x) { /* private mode */ }
+        tvForm.querySelector('[type=submit]').disabled = true;
+    });
+
+    // The server refused the time: open the window again for that application, with the message.
+    const again = tvDlg.dataset.reopen && document.querySelector(`[data-t-pick="${tvDlg.dataset.reopen}"]`);
+    if (again) {
+        const toast = document.querySelector('.toast.err');
+        openPick(again.dataset, toast ? toast.textContent.trim() : '');
+    }
+}
+
+const tcDlg = document.getElementById('tCancelDialog');
+let cancelForm = null;
+document.querySelectorAll('[data-cancel-form]').forEach(f => f.addEventListener('submit', e => {
+    if (!tcDlg) return;   // no window: the form is sent as it is
+    e.preventDefault();
+    cancelForm = f;
+    document.getElementById('tc-title').textContent = `Cancel your application for ${f.dataset.roomName}?`;
+    document.getElementById('tc-body').textContent = 'The landlord gets a notice, and can no longer see your contact details, answers or valid ID for this room. You can apply again later.';
+    openTDialog(tcDlg);
+}));
+document.getElementById('tc_go')?.addEventListener('click', e => {
+    if (!cancelForm) return;
+    e.currentTarget.disabled = true;
+    e.currentTarget.textContent = 'Cancelling…';
+    try { sessionStorage.setItem(KEY, 'applications'); } catch (x) { /* private mode */ }
+    cancelForm.submit();
+});
+
+// ── Messages with the landlord of an application (resources/js/chat.js). A notice link ?chat=12 opens it. ──
+initChat();

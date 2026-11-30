@@ -1,16 +1,19 @@
 {{--
-    "Price is: per person / for the whole room" for the Add / Edit Room windows.
-    $prefix = "add" or "edit" (keeps the ids unique). Add Room starts on "per person"; Edit Room is set by the page script.
+    "Price is: per person / for the whole room" for the Add / Edit room windows.
+    $prefix = "add" or "edit" (keeps the ids unique); $selected = the ticked key (Add room: per person,
+    Edit room: set by the page script unless the form was sent back with old values).
 --}}
-<div class="field">
-    <label>Price is</label>
-    <div class="price-type-grid">
+@php $selected = $selected ?? null; @endphp
+<fieldset class="field">
+    <legend class="flabel">Price is</legend>
+    <div class="radio-cards">
         @foreach (\App\Models\Room::PRICE_TYPES as $key => $label)
-            <label class="amenity-check" for="{{ $prefix }}_pt_{{ $key }}">
-                <input type="radio" name="price_type" value="{{ $key }}" id="{{ $prefix }}_pt_{{ $key }}" required @checked($prefix === 'add' && $key === \App\Models\Room::DEFAULT_PRICE_TYPE)>
-                {{ $label }}
+            @php [$title, $sub] = array_pad(explode(' (', rtrim($label, ')'), 2), 2, ''); @endphp
+            <label class="rc" for="{{ $prefix }}_pt_{{ $key }}">
+                <input type="radio" name="price_type" value="{{ $key }}" id="{{ $prefix }}_pt_{{ $key }}" required @checked($selected === $key)>
+                <span>{{ $title }}<small>{{ ucfirst($sub) }}</small></span>
             </label>
         @endforeach
     </div>
-    <p class="t-sub">"Whole room" prices are split by the number of max occupants on each tenant's contract.</p>
-</div>
+    <p class="hint">A whole-room price is split by how many tenants can live there.</p>
+</fieldset>

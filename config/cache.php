@@ -17,6 +17,10 @@ return [
 
     'default' => env('CACHE_STORE', 'database'),
 
+    // Store for the request throttles (`throttle:` routes, e.g. the live search). Empty = the default store.
+    // CACHE_LIMITER=file keeps those counters off the database even when CACHE_STORE=database.
+    'limiter' => env('CACHE_LIMITER'),
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

@@ -1,4 +1,5 @@
 // RSYNC home page (was the <script> at the bottom of index.php): the landlord plans.
+import './public-nav.js';   // the top bar: account menu and phone Menu
 import './browse.js';   // filters, room cards and the map (shared with /rooms)
 
 const page = document.body.dataset;

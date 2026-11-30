@@ -34,12 +34,17 @@ class TenantRequestController extends Controller
             return $this->back('err:You can only request maintenance for a room you are renting.');
         }
 
-        MaintenanceRequest::create([
+        // submitted_at in the app's time zone: the column default (the database's CURRENT_TIMESTAMP) is UTC,
+        // which showed new requests 8 hours early ("Sent today, 2:09 AM") and put them out of order.
+        $req = (new MaintenanceRequest())->forceFill([
             'tenant_id' => $request->user()->user_id,
             'room_id' => (int) $request->input('room_id'),
             'description' => trim($request->input('description')),
             'status' => 'Pending',
+            'submitted_at' => now(),
         ]);
+        $req->save();
+        \App\Support\RepairNotifier::created($req, $request->user());   // never throws
 
         return $this->back('Maintenance request sent. Your landlord will be notified.');
     }

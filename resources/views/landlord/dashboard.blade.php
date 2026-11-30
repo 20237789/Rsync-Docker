@@ -1,14 +1,14 @@
 @extends('layouts.public', ['css' => 'resources/css/landlord-dashboard.css', 'js' => 'resources/js/landlord-dashboard.js'])
 
-@section('title', 'Dashboard · RSYNC')
+@section('title', 'My rooms · RSYNC')
 
 @push('head')
 @include('partials.leaflet')
+@vite('resources/css/chat.css')
 @endpush
 
 @section('fonts')
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://unpkg.com/boxicons@latest/css/boxicons.min.css" rel="stylesheet">
+@include('partials.fonts', ['family' => 'Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700'])
 @endsection
 
 {{-- Addresses the page script talks to (the old page posted everything to itself). --}}
@@ -23,219 +23,392 @@ data-url-room-tenants="{{ route('landlord.rooms.tenants') }}"
 data-url-applicants="{{ route('landlord.rooms.applicants') }}"
 data-url-verify="{{ route('landlord.applications.verify') }}"
 data-url-reject="{{ route('landlord.applications.reject') }}"
+data-url-viewing-confirm="{{ route('landlord.applications.viewing.confirm') }}"
+data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
 @endsection
 
+@php
+    // Header summary: rooms, free spaces (beds not taken yet) and applicants waiting for an answer.
+    $freeSpaces = $rooms->sum(fn ($r) => max(0, max(1, (int) ($r->max_occupants ?? 1)) - (int) $r->current_occupants));
+    $waitingTotal = (int) $rooms->sum('waiting_count');
+    $unreadTotal = array_sum($unreadByRoom ?? []);   // new messages from applicants (open applications)
+    $plural = fn (int $n, string $one, string $many) => $n . ' ' . ($n === 1 ? $one : $many);
+
+    // "Oct 17 – Nov 17, 2026", or with both years when they differ.
+    $dates = function ($start, $end) {
+        if (! $start || ! $end) {
+            return trim(($start?->format('M j, Y') ?? '') . ' – ' . ($end?->format('M j, Y') ?? ''), ' –');
+        }
+
+        return ($start->year === $end->year ? $start->format('M j') : $start->format('M j, Y')) . ' – ' . $end->format('M j, Y');
+    };
+
+    // One line for the flash messages: "Room added successfully. 2 photos saved."
+    $photoNote = null;
+    if ($uploadStatus && preg_match('/^(\d+) (?:new )?image\(s\)/', $uploadStatus, $m)) {
+        $photoNote = $plural((int) $m[1], 'photo', 'photos') . ' saved.';
+    } elseif ($uploadStatus) {
+        $photoNote = $uploadStatus;
+    }
+    $flash = trim(($msg ?? '') . ' ' . ($photoNote ?? ''));
+
+    // Sent back by the server: reopen the window with the typed values (old input) on the step with the problem.
+    $roomForm = session('room_form');
+    $addOld = $roomForm === 'add';
+    $roomError = (array) session('room_error', []);   // ['field' => 'address', 'message' => '...']
+    $errField = $roomError['field'] ?? null;
+    $errMessage = $roomError['message'] ?? null;
+    $errStep = match (true) {
+        $errField === null => 1,
+        str_starts_with($errField, 'images') => 2,
+        in_array(strtok($errField, '.'), ['amenities', 'latitude', 'longitude', 'description'], true) => 3,
+        default => 1,
+    };
+    $fieldErr = fn (string $field) => $errField !== null && ($errField === $field || str_starts_with($errField, $field . '.')) ? $errMessage : null;
+@endphp
+
 @section('content')
-<nav>
-    <span>RS<em>Y</em>NC</span>
-    <div class="nav-actions">
-        <a href="{{ route('account') }}">Account</a>
-        <a href="{{ route('landlord.tenants') }}">Tenants</a>
-        <a href="{{ route('landlord.contract') }}">Contract</a>
-        <a href="{{ route('landlord.maintenance') }}">Maintenance</a>
-        <a href="{{ route('logout') }}">Logout</a>
-    </div>
-</nav>
+@include('partials.public-nav', ['skipTo' => 'main', 'skipLabel' => 'Skip to my rooms'])
 @include('partials.verify-banner')
 
-<div class="wrap">
-    <div class="top-bar">
-        <h1>Room Management</h1>
-        <button class="btn btn-dark" onclick="openAdd()">+ Add Room</button>
+<main id="main" class="wrap" tabindex="-1">
+    <div class="page-head">
+        <div>
+            <h1>My rooms</h1>
+            <p class="summary"><strong>{{ $plural($rooms->count(), 'room', 'rooms') }}</strong> · {{ $plural($freeSpaces, 'free space', 'free spaces') }} · {{ $plural($waitingTotal, 'applicant', 'applicants') }} waiting @if ($unreadTotal) · <a class="summary-link" href="{{ route('landlord.applicants') }}">{{ $plural($unreadTotal, 'new message', 'new messages') }}</a>@endif</p>
+        </div>
+        <button type="button" class="btn btn-amber" data-open-add><i class="bx bx-plus" aria-hidden="true"></i>Add room</button>
     </div>
 
-    @if ($msg)<div class="toast {{ $isErr ? 'err' : '' }}">{{ $msg }}</div>@endif
-    @if ($uploadStatus)<div class="toast">{{ $uploadStatus }}</div>@endif
+    @if ($flash !== '')
+        <div class="flash {{ $isErr ? 'err' : '' }}" role="{{ $isErr ? 'alert' : 'status' }}" data-flash>
+            <i class="bx {{ $isErr ? 'bx-error-circle' : 'bx-check-circle' }}" aria-hidden="true"></i>
+            <p>{{ $flash }}</p>
+            <button type="button" class="flash-x" data-flash-close aria-label="Dismiss message"><i class="bx bx-x" aria-hidden="true"></i></button>
+        </div>
+    @endif
 
-    <div class="tbl-wrap">
-    <table>
-        <thead><tr><th>Images</th><th>Room</th><th>Price</th><th>Occupants</th><th>Status</th><th>Tenants</th><th>Actions</th></tr></thead>
-        <tbody>
-        @foreach ($rooms as $row)
-            @php
-                $max = (int) ($row->max_occupants ?? 1);
-                $cur = (int) $row->current_occupants;
-                $pct = $max > 0 ? round($cur / $max * 100) : 0;
-                $full = $cur >= $max;
-                $rTen = $tenantMap[$row->room_id] ?? collect();
-            @endphp
-        <tr>
-            <td>
-                @if ($row->images->isNotEmpty())
-                <div class="img-strip">
-                    @foreach ($row->images as $img)<img src="{{ \App\Support\RoomPhotos::url($img->filename) }}" onerror="this.style.display='none'" title="{{ $img->sort_order == 0 ? 'Cover' : 'Image ' . ($img->sort_order + 1) }}">@endforeach
-                </div>
-                @else<span class="no-img">No images</span>@endif
-            </td>
-            <td>
-                <strong>{{ $row->room_name }}</strong>
-                @if ($row->address)
-                    <div class="room-addr"><i class="bx bx-map"></i> {{ $row->address }}</div>
+    @if ($rooms->isEmpty())
+        <div class="empty">
+            <h2>No rooms yet</h2>
+            <p>Add your first room with its rent and photos. Tenants can find it and apply right away.</p>
+            <button type="button" class="btn btn-dark" data-open-add><i class="bx bx-plus" aria-hidden="true"></i>Add room</button>
+        </div>
+    @endif
+
+    <div class="grid">
+    @foreach ($rooms as $row)
+        @php
+            $max = max(1, (int) ($row->max_occupants ?? 1));
+            $cur = (int) $row->current_occupants;
+            $pct = min(100, (int) round($cur / $max * 100));
+            $full = $cur >= $max;
+            // Status word: the database keeps Available / Occupied (Occupied = someone lives here). The card says
+            // whether a space is still free, the same rule the public room list uses.
+            $statusWord = $full ? 'Full' : 'Available';
+            $rTen = $tenantMap[$row->room_id] ?? collect();
+            $cover = $row->images->sortBy('sort_order')->first();
+            $waiting = (int) $row->waiting_count;
+            $rid = $row->room_id;
+            $unreadHere = (int) ($unreadByRoom[$rid] ?? 0);
+        @endphp
+        <article class="rb" id="room-{{ $rid }}" aria-labelledby="room-{{ $rid }}-name">
+            <div class="rb-top">
+                @if ($cover)
+                    <img src="{{ \App\Support\RoomPhotos::url($cover->filename) }}" alt="" loading="lazy" decoding="async" width="120" height="84" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'rb-nophoto',textContent:'No photo'}))">
                 @else
-                    <div class="room-addr missing"><i class="bx bx-error-circle"></i> No address yet — click Edit to add it</div>
+                    <span class="rb-nophoto">No photo</span>
                 @endif
-            </td>
-            <td>
-                {{ $row->priceLabel() }}
-                @if ($row->splitNote())<div class="price-note">{{ $row->splitNote() }}</div>@endif
-            </td>
-            <td>
-                <div class="bar-wrap">
-                    <span>{{ $cur }}/{{ $max }}</span>
-                    <div class="bar"><div class="bar-fill {{ $full ? 'full' : '' }}" style="width:{{ $pct }}%"></div></div>
+                <div class="rb-id">
+                    <h2 id="room-{{ $rid }}-name">{{ $row->room_name }}</h2>
+                    @if ($row->address)
+                        <p class="addr"><i class="bx bx-map" aria-hidden="true"></i><span>{{ $row->address }}</span></p>
+                    @else
+                        <p class="warn"><i class="bx bx-error-circle" aria-hidden="true"></i><span>No address yet. <button type="button" class="link-btn" data-add-address="{{ $rid }}">Add address<span class="sr"> for {{ $row->room_name }}</span></button></span></p>
+                    @endif
                 </div>
-            </td>
-            <td><span class="badge {{ $row->status === 'Available' ? 'badge-av' : 'badge-oc' }}">{{ $row->status }}</span></td>
-            <td>
-                @if ($rTen->isNotEmpty())
-                    @foreach ($rTen as $t)<span class="t-chip">· {{ $t->user->name }} <span style="opacity:.55">({{ $t->start_date->format('Y-m-d') }}–{{ $t->end_date->format('Y-m-d') }})</span></span>@endforeach
-                @else<span style="color:var(--ink3)">—</span>@endif
-            </td>
-            <td style="white-space:nowrap">
-                <button class="btn btn-green btn-sm" onclick="openAssign({{ $row->room_id }})">Assign</button>
+                <span class="dot {{ $full ? 'oc' : 'av' }}">{{ $statusWord }}</span>
+            </div>
+
+            <dl class="rb-grid">
+                <div>
+                    <dt>Rent</dt>
+                    <dd><span class="price">₱{{ number_format((int) $row->price) }} <span>/ {{ $row->isWholeRoomPrice() ? 'room' : 'person' }}</span></span>
+                        @if ($row->splitNote())<span class="split">{{ $row->splitNote() }}</span>@endif
+                    </dd>
+                </div>
+                <div>
+                    <dt>Tenants</dt>
+                    <dd>{{ $cur }} of {{ $max }}<span class="bar {{ $full ? 'full' : '' }}" aria-hidden="true"><i style="width:{{ $pct }}%"></i></span></dd>
+                </div>
+                <div>
+                    <dt>Applicants</dt>
+                    <dd>
+                        @if ($waiting > 0)
+                            <button type="button" class="apps-link" data-applicants="{{ $rid }}" data-room-name="{{ $row->room_name }}"><span class="count">{{ $waiting }}</span> waiting<span class="sr"> for {{ $row->room_name }}</span></button>
+                        @else
+                            <span class="none">None</span>
+                        @endif
+                    </dd>
+                </div>
+            </dl>
+
+            @if ($rTen->isNotEmpty())
+                <div class="rb-ten">
+                    <h3>Living here</h3>
+                    <ul>
+                    @foreach ($rTen as $t)
+                        <li class="trow">
+                            <div><strong>{{ $t->user?->name ?? 'Unknown' }}</strong><span>{{ $dates($t->start_date, $t->end_date) }}</span></div>
+                            <button type="button" class="btn btn-line btn-sm" data-move-out="{{ $t->tenant_id }}" data-who="{{ $t->user?->name ?? 'this tenant' }}" data-room-name="{{ $row->room_name }}">Move out<span class="sr"> {{ $t->user?->name }}</span></button>
+                        </li>
+                    @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            <div class="rb-foot">
+                @if ($full)
+                    <button type="button" class="btn btn-dark" disabled>Room is full</button>
+                @else
+                    <button type="button" class="btn btn-dark" data-assign="{{ $rid }}" data-room-name="{{ $row->room_name }}"><i class="bx bx-user-plus" aria-hidden="true"></i>Add tenant</button>
+                @endif
                 {{-- Room details travel as data-* attributes (safe for quotes and line breaks in the text). --}}
-                <button class="btn btn-amber btn-sm" onclick="openEdit(this)"
-                        data-id="{{ $row->room_id }}" data-name="{{ $row->room_name }}" data-price="{{ $row->price }}" data-price-type="{{ $row->price_type ?: 'per_person' }}"
+                <button type="button" class="btn btn-line" data-edit
+                        data-id="{{ $rid }}" data-name="{{ $row->room_name }}" data-price="{{ $row->price }}" data-price-type="{{ $row->price_type ?: 'per_person' }}"
                         data-desc="{{ $row->description }}" data-max="{{ $max }}"
                         data-lat="{{ $row->latitude }}" data-lng="{{ $row->longitude }}"
-                        data-address="{{ $row->address }}" data-amenities="{{ json_encode(array_values((array) ($row->amenities ?? []))) }}">Edit</button>
-                <button class="btn btn-red btn-sm"   onclick="openRemove({{ $row->room_id }})">Remove Tenant</button>
-                <button class="btn btn-ghost btn-sm" onclick="openApplicants({{ $row->room_id }})">Applicants</button>
-                <button class="btn btn-ghost btn-sm" onclick="delRoom({{ $row->room_id }})">Delete</button>
-            </td>
-        </tr>
-        @endforeach
-        </tbody>
-    </table>
+                        data-address="{{ $row->address }}" data-amenities="{{ json_encode(array_values((array) ($row->amenities ?? []))) }}"><i class="bx bx-pencil" aria-hidden="true"></i>Edit room</button>
+                <button type="button" class="btn btn-line" data-applicants="{{ $rid }}" data-room-name="{{ $row->room_name }}"><i class="bx bx-user-check" aria-hidden="true"></i>Applicants @if ($unreadHere)<span class="chat-badge" data-room-badge="{{ $rid }}" data-count="{{ $unreadHere }}">{{ $unreadHere }} new<span class="chat-sr"> {{ $unreadHere === 1 ? 'message' : 'messages' }}</span></span>@endif</button>
+                <button type="button" class="btn-quiet push" data-delete-room="{{ $rid }}" data-room-name="{{ $row->room_name }}" data-tenants="{{ $cur }}" data-photos="{{ $row->images->count() }}"><i class="bx bx-trash" aria-hidden="true"></i>Delete room</button>
+            </div>
+        </article>
+    @endforeach
     </div>
-</div>
+</main>
 
-<!-- ══ ADD MODAL ══ -->
-<div class="modal" id="addModal">
-<div class="modal-box">
-    <button class="close-x" onclick="closeModal('addModal')">✕</button>
-    <h3>Add Room</h3>
-    <form method="POST" action="{{ route('landlord.rooms.store') }}" enctype="multipart/form-data" onsubmit="return checkAddPhotos(this)">
+{{-- ══ ADD ROOM: 3 steps in one form, posted to the same address with the same field names as before ══ --}}
+<dialog class="dlg sheet" id="addDialog" aria-labelledby="add-title"
+        @if ($addOld) data-reopen="{{ $errStep }}" @endif>
+    <form method="POST" action="{{ route('landlord.rooms.store') }}" enctype="multipart/form-data" id="addForm" novalidate>
         @csrf
         <input type="hidden" name="add_room" value="1">
-        <div class="field"><label>Room Name</label><input type="text" name="room_name" placeholder="e.g. Room 201" required></div>
-        <div class="field"><label>Address</label><input type="text" name="address" placeholder="e.g. 12 Lower Magsaysay Ave, Brgy. Lourdes" minlength="5" maxlength="255" required></div>
-        <div class="row2">
-            <div class="field"><label>Price / month</label><input type="number" name="price" placeholder="3500" min="0" required></div>
-            <div class="field"><label>Max Occupants</label><input type="number" name="max_occupants" value="1" min="1" required></div>
+        <div class="dlg-h">
+            <div class="dlg-t">
+                <h2 id="add-title">Add a room</h2>
+                <button type="button" class="btn btn-line" data-close><i class="bx bx-x" aria-hidden="true"></i>Close</button>
+            </div>
+            <ol class="steps" data-steps>
+                <li data-step-label="1">1. Details</li>
+                <li data-step-label="2">2. Photos</li>
+                <li data-step-label="3">3. Extras</li>
+            </ol>
+            <p class="sr" aria-live="polite" data-step-status></p>
         </div>
-        @include('partials.price-type-choice', ['prefix' => 'add'])
-        <div class="field"><label>Images — at least 1, up to 8 · first = cover</label><div class="img-grid" id="add_grid"></div></div>
-        @include('partials.amenity-checkboxes', ['prefix' => 'add'])
-        @include('partials.location-picker')
-        <div class="field"><label>Description</label><textarea name="description" placeholder="Describe the room…"></textarea></div>
-        <div class="modal-foot">
-            <button type="button" class="btn btn-ghost" onclick="closeModal('addModal')">Cancel</button>
-            <button type="submit" class="btn btn-dark">Save Room</button>
-        </div>
-    </form>
-</div>
-</div>
 
-<!-- ══ EDIT MODAL ══ -->
-<div class="modal" id="editModal">
-<div class="modal-box">
-    <button class="close-x" onclick="closeModal('editModal')">✕</button>
-    <h3>Edit Room</h3>
-    <form method="POST" action="{{ route('landlord.rooms.update') }}" enctype="multipart/form-data" id="editForm">
+        <div class="dlg-b">
+            <section data-step="1" aria-label="Step 1 of 3: Details">
+                @if ($addOld && $errMessage && $errStep === 1 && ! in_array($errField, ['room_name', 'address', 'price', 'max_occupants'], true))<p class="form-err" role="alert">{{ $errMessage }}</p>@endif
+                <div class="field">
+                    <label for="add_name">Room name</label>
+                    <input class="input" type="text" id="add_name" name="room_name" maxlength="100" placeholder="e.g. Room 201" required
+                           value="{{ $addOld ? old('room_name') : '' }}" aria-describedby="add_name_err" data-msg-missing="Please enter a name for the room, e.g. Room 201.">
+                    <p class="f-err" id="add_name_err" @if (! ($addOld && $fieldErr('room_name'))) hidden @endif>{{ $addOld ? $fieldErr('room_name') : '' }}</p>
+                </div>
+                <div class="field">
+                    <label for="add_address">Address</label>
+                    <input class="input" type="text" id="add_address" name="address" minlength="5" maxlength="255" placeholder="e.g. 12 Lower Magsaysay Ave, Brgy. Lourdes" required
+                           value="{{ $addOld ? old('address') : '' }}" aria-describedby="add_address_hint add_address_err"
+                           data-msg-missing="Please enter the address of the room (street and barangay)." data-msg-short="Please enter the full address: street and barangay.">
+                    <p class="hint" id="add_address_hint">Street and barangay, so tenants can find it.</p>
+                    <p class="f-err" id="add_address_err" @if (! ($addOld && $fieldErr('address'))) hidden @endif>{{ $addOld ? $fieldErr('address') : '' }}</p>
+                </div>
+                <div class="row2">
+                    <div class="field">
+                        <label for="add_price">Rent per month</label>
+                        <div class="money"><span aria-hidden="true">₱</span>
+                            <input class="input" type="number" id="add_price" name="price" min="0" step="1" inputmode="numeric" placeholder="e.g. 3500" required
+                                   value="{{ $addOld ? old('price') : '' }}" aria-describedby="add_price_err"
+                                   data-msg-missing="Please enter the rent per month." data-msg-bad="Rent must be a whole number, 0 or more.">
+                        </div>
+                        <p class="f-err" id="add_price_err" @if (! ($addOld && $fieldErr('price'))) hidden @endif>{{ $addOld ? $fieldErr('price') : '' }}</p>
+                    </div>
+                    <div class="field">
+                        <label for="add_max">How many tenants can live here</label>
+                        <div class="stepper" data-stepper>
+                            <button type="button" data-step-by="-1" aria-label="One fewer tenant"><i class="bx bx-minus" aria-hidden="true"></i></button>
+                            <input type="number" id="add_max" name="max_occupants" min="1" max="100" step="1" inputmode="numeric" required
+                                   value="{{ $addOld ? old('max_occupants', 1) : 1 }}" aria-describedby="add_max_err"
+                                   data-msg-missing="Please enter how many tenants can live here (1 to 100)." data-msg-bad="Please enter a number from 1 to 100.">
+                            <button type="button" data-step-by="1" aria-label="One more tenant"><i class="bx bx-plus" aria-hidden="true"></i></button>
+                        </div>
+                        <p class="f-err" id="add_max_err" @if (! ($addOld && $fieldErr('max_occupants'))) hidden @endif>{{ $addOld ? $fieldErr('max_occupants') : '' }}</p>
+                    </div>
+                </div>
+                @include('partials.price-type-choice', ['prefix' => 'add', 'selected' => $addOld ? old('price_type', \App\Models\Room::DEFAULT_PRICE_TYPE) : \App\Models\Room::DEFAULT_PRICE_TYPE])
+            </section>
+
+            <section data-step="2" aria-label="Step 2 of 3: Photos" hidden>
+                <p class="lead" id="add_photos_hint">Add at least 1 photo, up to 8. The first one is the cover tenants see first.</p>
+                @if ($addOld)
+                    <p class="note"><i class="bx bx-info-circle" aria-hidden="true"></i>Browsers don't keep chosen photos when a form comes back. Please choose them again.</p>
+                @endif
+                <div class="photos" id="add_grid" data-slots="8" role="group" aria-labelledby="add_photos_hint"></div>
+                <p class="f-err" id="add_photos_err" @if (! ($addOld && $fieldErr('images'))) hidden @endif>{{ $addOld ? $fieldErr('images') : '' }}</p>
+                <p class="hint">Tip: a bright photo of the bed and window works best. Big photos are made smaller before they are sent.</p>
+            </section>
+
+            <section data-step="3" aria-label="Step 3 of 3: Extras" hidden>
+                <p class="lead">Everything here is optional. You can add it later with Edit room.</p>
+                @if ($addOld && $errStep === 3 && $errMessage)<p class="form-err" role="alert">{{ $errMessage }}</p>@endif
+                @include('partials.amenity-checkboxes', ['prefix' => 'add', 'checked' => $addOld ? (array) old('amenities', []) : []])
+                @include('partials.location-picker', ['prefix' => 'add'])
+                <div class="field">
+                    <label for="add_desc">Description <span class="opt">(optional)</span></label>
+                    <textarea class="input" id="add_desc" name="description" maxlength="5000" placeholder="e.g. Quiet room near SLU, with a window facing the garden.">{{ $addOld ? old('description') : '' }}</textarea>
+                </div>
+            </section>
+        </div>
+
+        <div class="dlg-f">
+            <button type="button" class="btn btn-line" data-back>Cancel</button>
+            <button type="button" class="btn btn-dark" data-next>Next: Photos</button>
+            <button type="submit" class="btn btn-dark" data-save hidden>Save room</button>
+        </div>
+        @if ($addOld)
+            <span hidden data-old-lat="{{ old('latitude') }}" data-old-lng="{{ old('longitude') }}"></span>
+        @endif
+    </form>
+</dialog>
+
+{{-- ══ EDIT ROOM: the same parts on one page (no steps: changing the rent is Edit room, Save) ══ --}}
+<dialog class="dlg sheet" id="editDialog" aria-labelledby="edit-title"
+        @if ($roomForm === 'edit') data-reopen="{{ old('room_id') }}" data-old="{{ json_encode(['room_name' => old('room_name'), 'address' => old('address'), 'price' => old('price'), 'max_occupants' => old('max_occupants'), 'price_type' => old('price_type'), 'description' => old('description'), 'amenities' => array_values((array) old('amenities', [])), 'latitude' => old('latitude'), 'longitude' => old('longitude')]) }}" data-err-field="{{ $errField }}" data-err="{{ $errMessage }}" @endif>
+    <form method="POST" action="{{ route('landlord.rooms.update') }}" enctype="multipart/form-data" id="editForm" novalidate>
         @csrf
         <input type="hidden" name="update_room" value="1">
         <input type="hidden" name="room_id" id="edit_id">
-
-        <div class="field"><label>Room Name</label><input type="text" name="room_name" id="edit_name" required></div>
-        <div class="field">
-            <label>Address</label>
-            <input type="text" name="address" id="edit_address" placeholder="e.g. 12 Lower Magsaysay Ave, Brgy. Lourdes" minlength="5" maxlength="255">
-            <p class="field-note" id="edit_address_note" hidden>This room has no address yet. Please add the street and barangay so tenants can find it.</p>
-        </div>
-        <div class="row2">
-            <div class="field"><label>Price / month</label><input type="number" name="price" id="edit_price" min="0" required></div>
-            <div class="field"><label>Max Occupants</label><input type="number" name="max_occupants" id="edit_max" min="1" required></div>
-        </div>
-        @include('partials.price-type-choice', ['prefix' => 'edit'])
-
-        <!-- Existing images with delete buttons -->
-        <div class="existing-imgs">
-            <div class="existing-imgs-label">Current Images</div>
-            <div class="existing-grid" id="existing_grid">
-                <span class="no-existing">Loading…</span>
+        <div class="dlg-h">
+            <div class="dlg-t">
+                <h2 id="edit-title">Edit room</h2>
+                <button type="button" class="btn btn-line" data-close><i class="bx bx-x" aria-hidden="true"></i>Close</button>
             </div>
         </div>
 
-        <!-- Upload new images to fill remaining slots -->
-        <div class="field" id="new_imgs_field">
-            <label>Add More Images <span style="text-transform:none;font-weight:400" id="slots_left_label"></span></label>
-            <div class="img-grid" id="edit_grid"></div>
+        <div class="dlg-b">
+            <p class="form-err" role="alert" id="edit_form_err" hidden></p>
+            <h3 class="sec">Details</h3>
+            <div class="field">
+                <label for="edit_name">Room name</label>
+                <input class="input" type="text" name="room_name" id="edit_name" maxlength="100" required aria-describedby="edit_name_err" data-msg-missing="Please enter a name for the room, e.g. Room 201.">
+                <p class="f-err" id="edit_name_err" hidden></p>
+            </div>
+            <div class="field">
+                <label for="edit_address">Address</label>
+                <input class="input" type="text" name="address" id="edit_address" placeholder="e.g. 12 Lower Magsaysay Ave, Brgy. Lourdes" minlength="5" maxlength="255" aria-describedby="edit_address_note edit_address_err"
+                       data-msg-missing="Please enter the address of the room (street and barangay)." data-msg-short="Please enter the full address: street and barangay.">
+                <p class="hint warn-text" id="edit_address_note" hidden>This room has no address yet. Please add the street and barangay so tenants can find it.</p>
+                <p class="f-err" id="edit_address_err" hidden></p>
+            </div>
+            <div class="row2">
+                <div class="field">
+                    <label for="edit_price">Rent per month</label>
+                    <div class="money"><span aria-hidden="true">₱</span>
+                        <input class="input" type="number" name="price" id="edit_price" min="0" step="1" inputmode="numeric" required aria-describedby="edit_price_err"
+                               data-msg-missing="Please enter the rent per month." data-msg-bad="Rent must be a whole number, 0 or more.">
+                    </div>
+                    <p class="f-err" id="edit_price_err" hidden></p>
+                </div>
+                <div class="field">
+                    <label for="edit_max">How many tenants can live here</label>
+                    <div class="stepper" data-stepper>
+                        <button type="button" data-step-by="-1" aria-label="One fewer tenant"><i class="bx bx-minus" aria-hidden="true"></i></button>
+                        <input type="number" name="max_occupants" id="edit_max" min="1" max="100" step="1" inputmode="numeric" required aria-describedby="edit_max_err"
+                               data-msg-missing="Please enter how many tenants can live here (1 to 100)." data-msg-bad="Please enter a number from 1 to 100.">
+                        <button type="button" data-step-by="1" aria-label="One more tenant"><i class="bx bx-plus" aria-hidden="true"></i></button>
+                    </div>
+                    <p class="f-err" id="edit_max_err" hidden></p>
+                </div>
+            </div>
+            @include('partials.price-type-choice', ['prefix' => 'edit'])
+
+            <h3 class="sec">Photos</h3>
+            <p class="hint">The first photo is the cover. Removing a photo deletes it right away.</p>
+            <div class="existing-grid" id="existing_grid" aria-live="polite"><span class="hint">Loading…</span></div>
+            <p class="flabel add-more" id="edit_photos_label">Add more photos <span class="opt" id="slots_left_label"></span></p>
+            <div class="photos" id="edit_grid" role="group" aria-labelledby="edit_photos_label"></div>
+            <p class="f-err" id="edit_images_err" hidden></p>
+
+            <h3 class="sec">Extras</h3>
+            @include('partials.amenity-checkboxes', ['prefix' => 'edit'])
+            @include('partials.location-picker', ['prefix' => 'edit'])
+            <div class="field">
+                <label for="edit_desc">Description <span class="opt">(optional)</span></label>
+                <textarea class="input" name="description" id="edit_desc" maxlength="5000"></textarea>
+            </div>
         </div>
 
-        @include('partials.amenity-checkboxes', ['prefix' => 'edit'])
-        @include('partials.location-picker')
-        <div class="field"><label>Description</label><textarea name="description" id="edit_desc"></textarea></div>
-        <div class="modal-foot">
-            <button type="button" class="btn btn-ghost" onclick="closeModal('editModal')">Cancel</button>
-            <button type="submit" class="btn btn-dark">Update Room</button>
+        <div class="dlg-f">
+            <button type="button" class="btn btn-line" data-close>Cancel</button>
+            <button type="submit" class="btn btn-dark">Save changes</button>
         </div>
     </form>
-</div>
-</div>
+</dialog>
 
-<!-- ══ ASSIGN MODAL ══ -->
-<div class="modal" id="assignModal">
-<div class="modal-box">
-    <button class="close-x" onclick="closeModal('assignModal')">✕</button>
-    <h3>Assign Tenant</h3>
-    <input type="hidden" id="ar_id">
-    <div class="field"><label>Tenant</label>
-        <select id="ar_user">
-            @foreach ($tenantUsers as $u)<option value="{{ $u->user_id }}">{{ $u->name }}</option>@endforeach
-        </select>
-    </div>
-    <div class="row2">
-        <div class="field"><label>Contract Start</label><input type="date" id="ar_start"></div>
-        <div class="field"><label>Contract End</label><input type="date" id="ar_end"></div>
-    </div>
-    <div class="modal-foot">
-        <button class="btn btn-ghost" onclick="closeModal('assignModal')">Cancel</button>
-        <button class="btn btn-dark"  onclick="assignTenant()">Assign</button>
-    </div>
-</div>
-</div>
-
-<!-- ══ REMOVE MODAL ══ -->
-<div class="modal" id="removeModal">
-<div class="modal-box">
-    <button class="close-x" onclick="closeModal('removeModal')">✕</button>
-    <h3>Remove Tenant</h3>
-    <p style="font-size:13px;color:var(--ink3);margin-bottom:14px">Select the tenant to remove from this room.</p>
-    <div class="field"><label>Tenant</label><select id="rm_tid"><option>Loading…</option></select></div>
-    <div id="rm_info" style="font-size:12px;color:var(--ink3);margin-top:5px"></div>
-    <div class="modal-foot">
-        <button class="btn btn-ghost" onclick="closeModal('removeModal')">Cancel</button>
-        <button class="btn btn-red"   onclick="removeTenant()">Remove</button>
-    </div>
-</div>
-</div>
-
-<!-- ══ APPLICANTS MODAL ══ -->
-<div class="modal" id="applicantsModal">
-<div class="modal-box">
-    <button class="close-x" onclick="closeModal('applicantsModal')">✕</button>
-    <h3>Room Applicants</h3>
-    <div id="applicants_list" style="margin-top:16px;max-height:400px;overflow-y:auto;">
-        <div style="text-align:center;padding:20px;color:var(--ink3);">
-            <i class="bx bx-loader-alt bx-spin" style="font-size:24px;"></i>
-            <p>Loading applicants…</p>
+{{-- ══ ADD TENANT ══ --}}
+<dialog class="dlg small" id="assignDialog" aria-labelledby="assign-title">
+    <form method="dialog" id="assignForm" novalidate>
+        <div class="dlg-h"><div class="dlg-t">
+            <h2 id="assign-title">Add tenant</h2>
+            <button type="button" class="btn btn-line" data-close><i class="bx bx-x" aria-hidden="true"></i>Close</button>
+        </div></div>
+        <div class="dlg-b">
+            <input type="hidden" id="ar_id">
+            <p class="form-err" role="alert" id="ar_err" hidden></p>
+            <div class="field">
+                <label for="ar_user">Tenant</label>
+                <p class="hint" id="ar_none" hidden>No verified applicants for this room yet. People apply from the room's page; verify them under Applicants, then add them here.</p>
+                <select class="input" id="ar_user" data-people='@json($tenantUsers)'></select>
+            </div>
+            <div class="row2">
+                <div class="field"><label for="ar_start">Contract start</label><input class="input" type="date" id="ar_start" required></div>
+                <div class="field"><label for="ar_end">Contract end</label><input class="input" type="date" id="ar_end" required></div>
+            </div>
+            <p class="hint">The tenant gets a rental contract with your contract format and is asked to accept it.</p>
         </div>
-    </div>
-</div>
-</div>
+        <div class="dlg-f">
+            <button type="button" class="btn btn-line" data-close>Cancel</button>
+            <button type="submit" class="btn btn-dark" id="ar_go">Add tenant</button>
+        </div>
+    </form>
+</dialog>
 
-<footer>
+{{-- ══ APPLICANTS OF ONE ROOM ══ --}}
+<dialog class="dlg" id="applicantsDialog" aria-labelledby="apps-title">
+    <div class="dlg-h"><div class="dlg-t">
+        <h2 id="apps-title">Applicants</h2>
+        <button type="button" class="btn btn-line" data-close><i class="bx bx-x" aria-hidden="true"></i>Close</button>
+    </div></div>
+    <div class="dlg-b">
+        <p class="form-err" role="alert" id="apps_err" hidden></p>
+        <div id="applicants_list" aria-live="polite"><p class="hint">Loading applicants…</p></div>
+    </div>
+    <div class="dlg-f">
+        <a class="btn-quiet plain" href="{{ route('landlord.applicants') }}">See applicants for all rooms</a>
+        <button type="button" class="btn btn-line" data-close>Done</button>
+    </div>
+</dialog>
+
+{{-- ══ VIEWING: pick another time ══ --}}
+@include('landlord.partials.viewing-dialog')
+
+{{-- ══ CONFIRM (delete room, move out, remove photo, verify / reject): Cancel has the focus ══ --}}
+@include('landlord.partials.confirm-dialog')
+
+{{-- ══ MESSAGES with one applicant (opened from the Applicants window) ══ --}}
+@include('partials.chat-dialog', ['side' => 'landlord'])
+
+<footer class="ft">
     <div class="foot-logo">RS<em>Y</em>NC</div>
     <p>© 2026 RSYNC. All rights reserved.</p>
 </footer>

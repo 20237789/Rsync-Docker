@@ -10,7 +10,7 @@
 <article class="card" data-room-id="{{ $r->room_id }}">
     <a class="c-img" href="{{ $url }}" tabindex="-1" aria-hidden="true">
         @if ($cover)
-            <img src="{{ $cover }}" alt="" loading="lazy" onerror="this.outerHTML='<span class=\'no-img\'>No photo yet</span>'">
+            <img src="{{ $cover }}" alt="" loading="lazy" decoding="async" width="400" height="250" onerror="this.outerHTML='<span class=\'no-img\'>No photo yet</span>'">
         @else<span class="no-img">No photo yet</span>@endif
         <span class="chip {{ strtolower((string) $r->status) }}">{{ $r->status }}</span>
     </a>
@@ -31,7 +31,7 @@
             <div class="c-actions">
                 <a href="{{ $url }}" class="view-btn">View</a>
                 @if ($withApply)
-                    <button type="button" class="view-btn apply-btn" data-apply="{{ $r->room_id }}" data-name="{{ $r->room_name }}">Apply</button>
+                    <button type="button" class="view-btn apply-btn" data-apply="{{ $r->room_id }}" data-name="{{ $r->room_name }}" data-max="{{ (int) $r->max_occupants }}">Apply</button>
                 @endif
             </div>
         </div>

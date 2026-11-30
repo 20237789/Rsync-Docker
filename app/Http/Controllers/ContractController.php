@@ -28,10 +28,14 @@ class ContractController extends Controller
         abort_unless($allowed, 403);
 
         // The tenant opened their contract: notices about it on the dashboard count as read.
+        // One UPDATE for all of them (was one per notice).
         if ($isTenant) {
-            $viewer->unreadNotifications
+            $ids = $viewer->unreadNotifications
                 ->filter(fn ($n) => (int) ($n->data['tenancy_id'] ?? 0) === (int) $tenancy->tenant_id)
-                ->each->markAsRead();
+                ->modelKeys();
+            if ($ids) {
+                $viewer->unreadNotifications()->whereKey($ids)->update(['read_at' => now()]);
+            }
         }
 
         $start = $tenancy->start_date;

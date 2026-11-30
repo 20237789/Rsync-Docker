@@ -27,6 +27,13 @@ export default defineConfig({
                 'resources/js/admin-tenants.js',
                 'resources/css/account.css',   
                 'resources/css/contract.css',  // RSYNC printable rental agreement
+                'resources/css/info.css',      // RSYNC How it works page (top bar + steps)
+                'resources/js/public-nav.js',  // RSYNC top bar on pages without their own script
+                'resources/js/landlord-applicants.js', // RSYNC landlord Applicants page
+                'resources/css/chat.css',      // RSYNC messages window (landlord pages + tenant dashboard)
+                'resources/css/landlord-tenants.css', // RSYNC landlord Tenants page (grouped by room)
+                'resources/js/landlord-tenants.js',
+                'resources/js/landlord-repairs.js',   // RSYNC landlord Repairs board
                 
             ],
             refresh: true,
