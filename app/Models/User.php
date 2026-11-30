@@ -154,12 +154,6 @@ class User extends Authenticatable implements MustVerifyEmail
             || $this->applications()->whereIn('status', RoomApplication::ACTIVE)->whereHas('room', $mine)->exists();
     }
 
-    /** No remember_token column: tell Laravel not to use one. */
-    public function getRememberTokenName()
-    {
-        return '';
-    }
-
     /** Name of the page this user lands on after login (same rules as oopPHP::login()). */
     public function homeRoute(): string
     {

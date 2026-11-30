@@ -1,10 +1,33 @@
 // RSYNC sign-in pages.
 // The old pages call togglePw() from onclick="...", so it must be on window
 // (Vite keeps everything else private inside the bundle).
-window.togglePw = function () {
+// Login passes its eye button, so the button can say whether the password is showing.
+window.togglePw = function (btn) {
     const p = document.getElementById('pw');
     p.type = p.type === 'password' ? 'text' : 'password';
+    if (btn instanceof HTMLElement) {
+        const showing = p.type === 'text';
+        btn.setAttribute('aria-pressed', showing ? 'true' : 'false');
+        btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+        btn.querySelector('i')?.classList.replace(showing ? 'bx-show' : 'bx-hide', showing ? 'bx-hide' : 'bx-show');
+    }
 };
+
+// Login: after a wrong password the page comes back with the email kept and the cursor in the password box
+// (autofocus does this too; this covers browsers that skip autofocus). After a lock, the message
+// changes once the wait is over, so nobody has to guess when to try again.
+const loginError = document.getElementById('login-error');
+if (loginError) {
+    const pw = document.getElementById('pw');
+    if (pw && document.activeElement !== pw) pw.focus();
+    const wait = Number(loginError.dataset.lockSeconds || 0);
+    if (wait > 0) {
+        setTimeout(() => {
+            loginError.classList.add('is-over');
+            loginError.querySelector('p').textContent = 'You can try again now.';
+        }, wait * 1000);
+    }
+}
 
 // Registration: "I'm looking for a room" / "I rent out rooms" (radio buttons named role).
 // The Plan choice appears only for people who rent out rooms (landlord or sublessor).

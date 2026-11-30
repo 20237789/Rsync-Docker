@@ -194,6 +194,7 @@ class ForgotPasswordController extends Controller
         }
 
         $user->password = Hash::make($password);
+        $user->setRememberToken(\Illuminate\Support\Str::random(60));   // logs out "Keep me logged in" on other devices
         // Getting the code proves they own the email, so it counts as verified too.
         if (! $user->hasVerifiedEmail()) {
             $user->email_verified_at = now();
