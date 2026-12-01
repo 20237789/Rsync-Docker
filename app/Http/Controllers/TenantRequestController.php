@@ -26,12 +26,12 @@ class TenantRequestController extends Controller
             'description.required' => 'Please describe the problem.',
         ]);
         if ($v->fails()) {
-            return $this->back('err:' . $v->errors()->first());
+            return $this->back('err:' . $v->errors()->first(), 'tenant.repairs')->withInput();
         }
 
         // The room must be one the tenant is renting right now.
         if (! $this->rentsRoom($request, (int) $request->input('room_id'))) {
-            return $this->back('err:You can only request maintenance for a room you are renting.');
+            return $this->back('err:You can only request maintenance for a room you are renting.', 'tenant.repairs')->withInput();
         }
 
         // submitted_at in the app's time zone: the column default (the database's CURRENT_TIMESTAMP) is UTC,
@@ -46,14 +46,14 @@ class TenantRequestController extends Controller
         $req->save();
         \App\Support\RepairNotifier::created($req, $request->user());   // never throws
 
-        return $this->back('Maintenance request sent. Your landlord will be notified.');
+        return $this->back('Maintenance request sent. Your landlord will be notified.', 'tenant.repairs');
     }
 
     /** POST /tenant/payments */
     public function storePayment(Request $request): RedirectResponse
     {
         if (! Tenancy::where('user_id', $request->user()->user_id)->where('status', 'Active')->exists()) {
-            return $this->back('err:You can only submit payments while you are renting a room.');
+            return $this->back('err:You can only submit payments while you are renting a room.', 'tenant.payments');
         }
 
         $v = Validator::make($request->all(), [
@@ -63,7 +63,7 @@ class TenantRequestController extends Controller
             'date.before_or_equal' => 'The payment date cannot be in the future.',
         ]);
         if ($v->fails()) {
-            return $this->back('err:' . $v->errors()->first());
+            return $this->back('err:' . $v->errors()->first(), 'tenant.payments')->withInput();
         }
 
         Payment::create([
@@ -73,7 +73,8 @@ class TenantRequestController extends Controller
             'status' => 'Pending',
         ]);
 
-        return $this->back('Payment submitted. It will show as Verified once the admin checks it.');
+        // Payments are confirmed by the RSYNC admin (AdminDashboardController::verifyPayment), not by the landlord.
+        return $this->back('Payment recorded. It shows as Confirmed once the RSYNC team checks it.', 'tenant.payments');
     }
 
     private function rentsRoom(Request $request, int $roomId): bool
@@ -84,8 +85,9 @@ class TenantRequestController extends Controller
             ->exists();
     }
 
-    private function back(string $msg): RedirectResponse
+    /** Back to the page the form is on (Payments or Repairs) with a one-line message ("err:..." = red). */
+    private function back(string $msg, string $route): RedirectResponse
     {
-        return redirect()->route('tenant.dashboard')->with('msg', $msg);
+        return redirect()->route($route)->with('msg', $msg);
     }
 }

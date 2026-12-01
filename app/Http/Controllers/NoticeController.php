@@ -36,7 +36,13 @@ class NoticeController extends Controller
         $notice = $request->user()->notifications()->whereKey($id)->first() ?? abort(404);
         $notice->markAsRead();
 
-        return redirect()->to(Notices::safeUrl($notice->data['url'] ?? null, route($request->user()->homeRoute())));
+        // Contract notices (ContractNotice) store no url, only the tenancy_id: they lead to that contract.
+        $data = (array) $notice->data;
+        $fallback = empty($data['url']) && isset($data['tenancy_id']) && is_numeric($data['tenancy_id']) && (int) $data['tenancy_id'] > 0
+            ? route('contracts.show', (int) $data['tenancy_id'])
+            : route($request->user()->homeRoute());
+
+        return redirect()->to(Notices::safeUrl($data['url'] ?? null, $fallback));
     }
 
     /** POST /notices/read — "Mark all as read". */

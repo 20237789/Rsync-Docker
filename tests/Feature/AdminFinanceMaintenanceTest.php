@@ -156,7 +156,7 @@ class AdminFinanceMaintenanceTest extends TestCase
             ->assertSee(now()->format('Y-m-d'));
 
         // The tenant sees it too
-        $this->actingAs($juan)->get('/tenant/dashboard')->assertSee('badge-av', false);
+        $this->actingAs($juan)->get('/tenant/repairs')->assertSee('<span class="chip av">Done</span>', false);
     }
 
     public function test_maintenance_rules(): void

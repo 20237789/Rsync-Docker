@@ -21,7 +21,7 @@
     data-can-apply="{{ $canApply ? '1' : '0' }}"
     data-apply-url="{{ route('rooms.apply') }}"
     data-login-url="{{ route('login') }}"
-    data-dashboard-url="{{ route('tenant.dashboard') }}"
+    data-applications-url="{{ route('tenant.applications') }}"
     data-room-url="{{ url('rooms') }}">
 
     <div class="browse-head">
