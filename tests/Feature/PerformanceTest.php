@@ -264,6 +264,10 @@ class PerformanceTest extends TestCase
         if (! extension_loaded('gd')) {
             $this->markTestSkipped('GD is not installed');
         }
+        if (! function_exists('exif_read_data')) {
+            // Without exif the app can't tell if a JPEG is rotated, so it keeps the original on purpose.
+            $this->markTestSkipped('The exif extension is not installed');
+        }
         $public = sys_get_temp_dir() . '/rsync-perf-public-' . uniqid();
         File::makeDirectory($public . '/images', 0755, true);
         $this->app->usePublicPath($public);
