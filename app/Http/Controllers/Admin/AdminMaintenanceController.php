@@ -64,10 +64,14 @@ class AdminMaintenanceController extends Controller
         }
 
         $new = $request->input('status');
+        $was = $req->status;
         $req->update([
             'status' => $new,
             'resolved_at' => $new === 'Completed' ? now() : null,
         ]);
+        if ($was !== $new) {
+            \App\Support\RepairNotifier::updated($req, $new, 'The RSYNC admin');   // never throws
+        }
 
         return $this->back(self::code($req->request_id) . " marked {$new}.");
     }

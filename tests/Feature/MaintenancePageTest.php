@@ -38,16 +38,16 @@ class MaintenancePageTest extends TestCase
         $this->actingAs($this->user('t@gmail.com', 'tenant'))->get('/landlord/maintenance')->assertRedirect(route('login'));
     }
 
-    public function test_empty_page_shows_the_old_messages(): void
+    public function test_empty_page(): void
     {
         $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/landlord/maintenance')
             ->assertOk()
-            ->assertSee('No maintenance requests found.')
-            ->assertSee('No status data available')
+            ->assertSee('No repair requests yet')
+            ->assertDontSee('class="board"', false)
             ->assertSee('href="' . route('landlord.dashboard') . '"', false);
     }
 
-    public function test_newest_8_requests_of_my_rooms_and_counts_per_status(): void
+    public function test_board_of_my_rooms_with_counts_per_column(): void
     {
         $me = $this->user('me@gmail.com', 'landlord');
         $tenant = $this->user('t@gmail.com', 'tenant');
@@ -61,13 +61,30 @@ class MaintenancePageTest extends TestCase
 
         $response = $this->actingAs($me)->get('/landlord/maintenance')->assertOk();
 
-        $response->assertSeeInOrder(['Problem 9', 'Problem 8', 'Problem 2'])
-            ->assertDontSee('Problem 1<', false)      // only the 8 newest
+        // New and In progress: oldest first (the longest wait on top). Done: newest first.
+        $response->assertSeeInOrder(['id="col-new"', 'Problem 1<', 'Problem 4<', 'Problem 7<', 'id="col-ip"', 'Problem 2<', 'Problem 5<', 'Problem 8<', 'id="col-ok"', 'Problem 9<', 'Problem 6<', 'Problem 3<'], false)
             ->assertDontSee('Not my room')
-            ->assertSee('2026-05-09 10:00:00')
-            ->assertSee('class="badge inprogress"', false)
-            // counts: Pending 3 (1,4,7), In Progress 3 (2,5,8), Completed 3 (3,6,9) — in the old order
-            ->assertSeeInOrder(['<p class="count">3</p>', 'Pending', 'In Progress', 'Completed'], false);
+            ->assertSee('Sent May 9, 10:00 AM')
+            ->assertSee('Waiting ')
+            // counts: 3 per column
+            ->assertSeeInOrder(['New</span> <span class="n">3', 'In progress</span> <span class="n">3', 'Done</span> <span class="n">3'], false)
+            ->assertDontSee('done=all');   // "Show older" only when there are more
+    }
+
+    public function test_done_column_shows_the_newest_and_show_older(): void
+    {
+        $me = $this->user('me@gmail.com', 'landlord');
+        $tenant = $this->user('t@gmail.com', 'tenant');
+        $mine = Room::create(['owner_id' => $me->user_id, 'room_name' => 'Mine', 'price' => 1, 'max_occupants' => 1]);
+        foreach (range(1, 8) as $i) {
+            $r = $this->request($tenant, $mine, "Done $i", 'Completed', "2026-05-0$i 10:00:00");
+            $r->forceFill(['resolved_at' => "2026-05-0$i 12:00:00"])->save();
+        }
+
+        $this->actingAs($me)->get('/landlord/maintenance')->assertOk()
+            ->assertSee('Done 8<', false)->assertSee('Done 3<', false)->assertDontSee('Done 2<', false)
+            ->assertSee('done=all', false)->assertSee('Show older<span class="sr"> done requests (2 more)', false);
+        $this->get('/landlord/maintenance?done=all')->assertOk()->assertSee('Done 1<', false)->assertDontSee('done=all', false);
     }
 
     public function test_old_address_redirects(): void

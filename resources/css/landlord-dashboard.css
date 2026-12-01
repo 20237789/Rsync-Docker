@@ -278,24 +278,6 @@ textarea.input,.c-card .field textarea{min-height:96px;padding:10px 12px;resize:
 .is-target{box-shadow:0 0 0 3px var(--amber);border-radius:var(--r);}
 tr.is-target{box-shadow:inset 0 0 0 3px var(--amber);}
 
-/* Notices (top of My rooms): 3 side by side on laptops */
-.notices{background:#fff;border:1px solid var(--border);border-radius:var(--r);padding:14px 20px 16px;margin-bottom:18px;}
-.notices.has-new{border-color:var(--ink);border-width:1.5px;}
-.notices-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px;}
-.notices-head h2{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;}
-.notices-head h2 i{font-size:20px;}
-.notice-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px;}
-.notice-list li{padding:10px 0 0;border-top:1px solid var(--border);min-width:0;}
-.notice-list li[hidden]{display:none;}
-.notice-list a{font-weight:700;text-decoration:underline;text-decoration-color:var(--amber);text-decoration-thickness:2px;text-underline-offset:3px;overflow-wrap:anywhere;}
-.notice-list li.is-read a{font-weight:600;text-decoration-color:var(--border-strong);}
-.notice-list p{font-size:14px;color:var(--ink2);margin-top:2px;}
-.notice-list time{font-size:13px;color:var(--ink3);}
-.new-tag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--amber);color:var(--ink);font-size:12px;font-weight:700;line-height:20px;vertical-align:1px;}
-.notice-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px;}
-.notice-pager .btn:disabled{opacity:.45;cursor:default;background:#fff;border-color:var(--border-strong);color:var(--ink);}
-.notice-pos{font-size:14px;color:var(--ink3);}
-
 /* ── Footer ── */
 .ft{background:var(--ink);padding:20px 32px;display:flex;justify-content:space-between;align-items:center;margin-top:auto;}
 .foot-logo{font-family:'Syne',sans-serif;font-size:15px;font-weight:800;color:#fff;letter-spacing:2px;}
@@ -372,9 +354,6 @@ tbody tr:last-child td{border-bottom:none;}
     .ft{display:none;}
     .row3,.row2{grid-template-columns:1fr;gap:0;}
     .c-card{padding:18px;}
-    .notice-list{grid-template-columns:1fr;}
-    .notice-list li{padding-bottom:10px;}
-    .notice-pager{justify-content:space-between;}
     /* Applicants page: cards instead of the wide table */
     .ap-wide{display:none;}
     .ap-cards{display:flex;flex-direction:column;gap:14px;}

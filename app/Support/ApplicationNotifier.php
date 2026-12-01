@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\RoomApplication;
 use App\Models\User;
 use App\Notifications\ApplicationNotice;
+use App\Notifications\TenancyNotice;
+use Illuminate\Notifications\Notification;
 
 /**
  * Sends ApplicationNotice: the dashboard notice right away, the email after the response is sent
@@ -61,23 +63,29 @@ class ApplicationNotifier
             if (! $to) {
                 return;
             }
-            $appId = (int) $thread->app->application_id;
+            $id = $thread->threadId();
             $for = $thread->side === 'tenant' ? 'landlord' : 'tenant';
+            // Application threads and contract threads have their own notice (and link), deduplicated the same way.
+            [$type, $kind, $key] = $thread->isTenancy()
+                ? [TenancyNotice::class, TenancyNotice::MESSAGE, 'tenancy_id']
+                : [ApplicationNotice::class, ApplicationNotice::MESSAGE, 'application_id'];
 
             // This person's earlier "new message" notices for this conversation, newest first.
             $earlier = $to->notifications()
-                ->where('type', ApplicationNotice::class)
-                ->where('data', 'like', '%"kind":"' . ApplicationNotice::MESSAGE . '"%')
+                ->where('type', $type)
+                ->where('data', 'like', '%"kind":"' . $kind . '"%')
                 ->latest()
                 ->limit(50)
                 ->get()
-                ->filter(fn ($n) => (int) ($n->data['application_id'] ?? 0) === $appId)
+                ->filter(fn ($n) => (int) ($n->data[$key] ?? 0) === $id)
                 ->values();
             $lastEmail = $earlier->map(fn ($n) => $n->data['emailed_at'] ?? null)->filter()->sort()->last();
             $email = ! $lastEmail || \Illuminate\Support\Carbon::parse($lastEmail)->lte(now()->subMinutes(self::MESSAGE_EMAIL_GAP));
             $emailedAt = $email ? now()->toIso8601String() : $lastEmail;
 
-            $notice = new ApplicationNotice(ApplicationNotice::MESSAGE, $for, $appId, $thread->roomName(), (string) $thread->me->name, extra: ['emailed_at' => $emailedAt]);
+            $notice = $thread->isTenancy()
+                ? new TenancyNotice(TenancyNotice::MESSAGE, $for, $id, $thread->roomName(), (string) $thread->me->name, extra: ['emailed_at' => $emailedAt])
+                : new ApplicationNotice(ApplicationNotice::MESSAGE, $for, $id, $thread->roomName(), (string) $thread->me->name, extra: ['emailed_at' => $emailedAt]);
 
             $unread = $earlier->first(fn ($n) => $n->read_at === null);
             if ($unread) {
@@ -96,7 +104,7 @@ class ApplicationNotifier
         }
     }
 
-    public static function send(User $to, ApplicationNotice $notice): void
+    public static function send(User $to, Notification $notice): void
     {
         try {
             $to->notifyNow($notice, ['database']);
@@ -108,7 +116,7 @@ class ApplicationNotifier
     }
 
     /** The email, after the response; a failure is only logged. */
-    private static function mailLater(User $to, ApplicationNotice $notice): void
+    public static function mailLater(User $to, Notification $notice): void
     {
         try {
             defer(function () use ($to, $notice) {

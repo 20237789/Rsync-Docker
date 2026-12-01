@@ -344,6 +344,7 @@ html:has(.tdlg[open]){overflow:hidden;}
     .rs-grid{grid-template-columns:1fr 1fr;gap:12px 20px;}
     .rs-grid .rs-wide{grid-column:1 / -1;order:3;}
     .rs-foot .btn-sun{width:100%;white-space:normal;}
+    .rs-foot .chat-open{width:100%;}
     .glance-rows{grid-template-columns:1fr;}
     .glance-row{grid-template-areas:"icon title badge" ". sub sub";grid-template-columns:auto minmax(0,1fr) auto;}
     .glance-row .badge{margin-top:0;justify-self:end;}

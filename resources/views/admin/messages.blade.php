@@ -35,7 +35,7 @@
                             {{-- Plain text, escaped; line breaks kept by CSS. No links. --}}
                             <div class="mr-text">{{ $m?->body ?? 'Message removed' }}</div>
                             <div class="card-sub">
-                                @if ($m?->application?->room){{ $m->application->room->room_name }} · @endif
+                                @if ($m?->application?->room){{ $m->application->room->room_name }} · @elseif ($m?->tenancy?->room){{ $m->tenancy->room->room_name }} (tenant) · @endif
                                 Sent {{ $m?->created_at?->format('M j, Y, g:i A') ?? '—' }}
                             </div>
                         </td>

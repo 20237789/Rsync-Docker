@@ -1,5 +1,7 @@
 {{--
-    The conversation window for one application (resources/js/chat.js fills it; every message goes in with textContent).
+    The conversation window (resources/js/chat.js fills it; every message goes in with textContent): about one
+    application, or about one running contract ("t12"). An application conversation becomes read-only ("Earlier
+    messages") once a contract was made from it; the contract conversation links back to it.
     $side = 'landlord' or 'tenant' (the person looking). Laptops: a window in the middle. Phones: the whole screen.
 --}}
 <dialog class="chat" id="chatDialog" aria-labelledby="chat-title" aria-describedby="chat-sub"
@@ -9,7 +11,7 @@
             <i class="bx bx-chevron-left" aria-hidden="true"></i>Back<span class="chat-sr"> (close messages)</span>
         </button>
         <div class="chat-who">
-            <h2 id="chat-title">Messages</h2>
+            <h2><span id="chat-title">Messages</span> <span class="chat-tag" id="chat_tag" hidden>Read only</span></h2>
             <p id="chat-sub"></p>
         </div>
         <button type="button" class="chat-btn chat-btn-line chat-x" data-chat-close>
@@ -17,11 +19,17 @@
         </button>
     </div>
 
-    {{-- Safety tip for strangers arranging a room. --}}
-    <p class="chat-safety"><i class="bx bx-shield-quarter" aria-hidden="true"></i>
+    {{-- Contract conversation: the earlier messages from the application (only when there are some). --}}
+    <button type="button" class="chat-arch" id="chat_arch" hidden>
+        <i class="bx bx-history" aria-hidden="true"></i><span>Earlier messages from the application</span><i class="bx bx-chevron-right" aria-hidden="true"></i>
+    </button>
+
+    {{-- Safety tip for strangers arranging a room (application conversations only). --}}
+    <p class="chat-safety" id="chat_safety"><i class="bx bx-shield-quarter" aria-hidden="true"></i>
         @if ($side === 'tenant')Don't send money or a deposit before you have seen the room and signed the contract in RSYNC.@else Never ask for money before the tenant has seen the room and the contract is signed in RSYNC.@endif
     </p>
     <div class="chat-log" id="chat_log" tabindex="-1">
+        <p class="chat-sys" id="chat_intro" hidden></p>
         <p class="chat-empty" id="chat_empty">Loading messages…</p>
         <ol class="chat-list" id="chat_list" aria-label="Messages"></ol>
     </div>
@@ -29,7 +37,10 @@
     <div class="chat-sr" id="chat_live" aria-live="polite"></div>
     <p class="chat-status" id="chat_status" role="status" hidden></p>
 
-    <p class="chat-closed" id="chat_closed" hidden><i class="bx bx-lock-alt" aria-hidden="true"></i><span></span></p>
+    <div class="chat-closed" id="chat_closed" hidden>
+        <i class="bx bx-lock-alt" aria-hidden="true"></i><span></span>
+        <button type="button" class="chat-btn chat-btn-dark" id="chat_current" hidden>Current messages</button>
+    </div>
 
     <form class="chat-form" id="chat_form" novalidate hidden>
         <p class="chat-err" role="alert" id="chat_err" hidden></p>

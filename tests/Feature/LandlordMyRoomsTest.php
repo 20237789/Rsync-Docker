@@ -19,7 +19,7 @@ class LandlordMyRoomsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function user(string $email, string $role, string $name = null): User
+    private function user(string $email, string $role, ?string $name = null): User
     {
         $u = User::create(['name' => $name ?? ucfirst(strtok($email, '@')), 'age' => 30, 'email' => $email, 'password' => Hash::make('x'), 'role' => $role]);
         $u->markEmailAsVerified();

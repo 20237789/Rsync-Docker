@@ -26,22 +26,62 @@ use Illuminate\Support\Facades\DB;
  */
 class LandlordTenantController extends Controller
 {
-    /** GET /landlord/tenants: everyone currently renting one of my rooms (photo, name, room, contract, status). */
+    /**
+     * GET /landlord/tenants: my current tenants, grouped by room (rooms in name order, people by name).
+     * Each tenant: contact, stay, rent, contract, messages (with the unread count) and the More menu.
+     * Rooms nobody rents yet get one line at the end. 4 small queries: rooms, contracts, unread messages, payments.
+     */
     public function page(Request $request)
     {
-        $tenancies = Tenancy::with(['user:user_id,name,email,profile_photo,contact_number,emergency_contact_name,emergency_contact_relationship,emergency_contact_number,social_media_url,valid_id', 'room:room_id,room_name'])
+        $me = $request->user();
+        $rooms = Room::where('owner_id', $me->user_id)
+            ->orderBy('room_name')->orderBy('room_id')
+            ->get(['room_id', 'room_name', 'address', 'max_occupants', 'price', 'price_type']);
+
+        $tenancies = $rooms->isEmpty() ? collect() : Tenancy::with('user:user_id,name,email,profile_photo,contact_number,emergency_contact_name,emergency_contact_relationship,emergency_contact_number,social_media_url,valid_id')
             ->where('status', 'Active')
-            ->whereHas('room', fn ($q) => $q->where('owner_id', $request->user()->user_id))
+            ->whereIn('room_id', $rooms->pluck('room_id'))
             ->get()
-            ->sortBy([fn ($t) => $t->room?->room_name, fn ($t) => $t->user?->name])
+            ->sortBy(fn ($t) => mb_strtolower((string) $t->user?->name))
             ->values();
+
+        $unread = MessageThread::unreadCounts($me, $tenancies->pluck('tenant_id'), asLandlord: true, kind: MessageThread::TENANCY);
+
+        // Payments the tenant recorded during the stay (shown under More → Payments; the admin confirms them).
+        $payments = $tenancies->isEmpty() ? collect() : \App\Models\Payment::whereIn('user_id', $tenancies->pluck('user_id')->unique())
+            ->where('date', '>=', $tenancies->min(fn ($t) => $t->start_date?->toDateString()) ?? '2000-01-01')
+            ->orderByDesc('date')->orderByDesc('payment_id')
+            ->get(['payment_id', 'user_id', 'amount', 'date', 'status'])
+            ->groupBy('user_id');
+
+        $today = now('Asia/Manila')->startOfDay();
+        $byRoom = $tenancies->groupBy('room_id');
+        $groups = $rooms->map(fn (Room $room) => (object) [
+            'room' => $room,
+            'rows' => ($byRoom[$room->room_id] ?? collect())->map(function (Tenancy $t) use ($room, $unread, $payments, $today) {
+                $t->setRelation('room', $room);
+
+                return (object) [
+                    't' => $t,
+                    'stay' => $t->stayStatus($today),
+                    'unread' => (int) ($unread[$t->tenant_id] ?? 0),
+                    'nextDue' => $t->nextRentDue($today),
+                    'payments' => ($payments[$t->user_id] ?? collect())
+                        ->filter(fn ($p) => $p->date && $t->start_date && $p->date->gte($t->start_date) && (! $t->end_date || $p->date->lte($t->end_date->copy()->addMonth())))
+                        ->values(),
+                ];
+            })->values(),
+        ]);
 
         $msg = $request->session()->pull('msg');   // e.g. after editing a contract
         $isErr = $msg && str_starts_with($msg, 'err:');
 
         return view('landlord.tenants', [
-            'tenancies' => $tenancies,
-            'today' => now()->startOfDay(),
+            'groups' => $groups->filter(fn ($g) => $g->rows->isNotEmpty())->values(),
+            'emptyRooms' => $groups->filter(fn ($g) => $g->rows->isEmpty())->map(fn ($g) => $g->room)->values(),
+            'tenantCount' => $tenancies->count(),
+            'endingSoon' => $groups->sum(fn ($g) => $g->rows->filter(fn ($r) => $r->stay['state'] === 'ending')->count()),
+            'notAccepted' => $tenancies->reject(fn ($t) => $t->isAccepted())->count(),
             'msg' => $isErr ? substr($msg, 4) : $msg,
             'isErr' => $isErr,
         ]);
@@ -61,10 +101,11 @@ class LandlordTenantController extends Controller
         }
 
         // Only people who applied to this room and were verified can be added to it.
+        // Its id is saved on the contract: the application's messages become read-only, a new conversation starts.
         $applied = RoomApplication::where('room_id', $room->room_id)
             ->where('user_id', $tenant->user_id)
             ->where('status', 'Verified')
-            ->exists();
+            ->value('application_id');
         if (! $applied) {
             return $this->error('Only people who applied to this room and were verified can be added.');
         }
@@ -75,7 +116,7 @@ class LandlordTenantController extends Controller
         $owner = $request->user();
 
         // The transaction answers with an error, or with the new contract.
-        $result = DB::transaction(function () use ($room, $tenant, $start, $end, $owner) {
+        $result = DB::transaction(function () use ($room, $tenant, $start, $end, $owner, $applied) {
             $room = Room::whereKey($room->room_id)->lockForUpdate()->first();   // two clicks at once can't overfill the room
             $current = $room->tenancies()->where('status', 'Active')->count();
 
@@ -106,6 +147,7 @@ class LandlordTenantController extends Controller
             $tenancy = Tenancy::create([
                 'user_id' => $tenant->user_id,
                 'room_id' => $room->room_id,
+                'application_id' => (int) $applied,
                 'start_date' => $start,
                 'end_date' => $end,
                 'status' => 'Active',

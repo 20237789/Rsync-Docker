@@ -7,8 +7,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One message in the thread of an application (between the tenant who applied and the room's landlord).
- * Plain text only; read_at = when the other person saw it. Access rules: App\Support\MessageThread.
+ * One message in a conversation between a tenant and a room's landlord. Plain text only; read_at = when the
+ * other person saw it. Access rules: App\Support\MessageThread.
+ * Two kinds of thread share the table: about an application (application_id) or about a running contract
+ * (tenancy_id). Exactly one of the two is set (checked here on every save, and by a check constraint on Postgres).
  */
 class ApplicationMessage extends Model
 {
@@ -17,15 +19,31 @@ class ApplicationMessage extends Model
     /** Longest message, in characters. */
     public const MAX = 1000;
 
-    protected $fillable = ['application_id', 'sender_id', 'body'];
+    protected $fillable = ['application_id', 'tenancy_id', 'sender_id', 'body'];
 
     protected function casts(): array
     {
         return [
             'application_id' => 'integer',
+            'tenancy_id' => 'integer',
             'sender_id' => 'integer',
             'read_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $m) {
+            if (($m->application_id === null) === ($m->tenancy_id === null)) {
+                throw new \InvalidArgumentException('A message belongs to exactly one application or one contract.');
+            }
+        });
+    }
+
+    /** The contract thread this message is in (null for application threads). */
+    public function tenancy(): BelongsTo
+    {
+        return $this->belongsTo(Tenancy::class, 'tenancy_id', 'tenant_id');
     }
 
     public function application(): BelongsTo

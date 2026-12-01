@@ -202,7 +202,7 @@ class ContractAcceptanceTest extends TestCase
 
         $page = $this->actingAs($landlord)->get('/landlord/tenants')->assertOk()->getContent();
         $this->assertSame(1, substr_count($page, '>Accepted</span>'));
-        $this->assertSame(1, substr_count($page, '>Waiting</span>'));
+        $this->assertSame(1, substr_count($page, '>Not accepted yet</span>'));
 
         $page = $this->actingAs($admin)->get('/admin/tenants')->assertOk()->assertSee('<th>Accepted</th>', false)->getContent();
         $this->assertSame(1, substr_count($page, '>Accepted</span>'));

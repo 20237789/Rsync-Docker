@@ -17,6 +17,7 @@ use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LandlordTenantController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\MessageController;
+use App\Http\Controllers\NoticeController;
 use App\Http\Controllers\RoomApplicationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TenantApplicationController;
@@ -81,12 +82,22 @@ Route::middleware('auth')->group(function () {
 
 // New: messages about one application, between the tenant who applied and the room's landlord (JSON).
 // Only those two people get an answer (checked in the controller); sending and reporting need a verified email.
+// Also about one running contract (/messages/tenancy/{tenancy}): only its tenant and the room's owner.
 Route::middleware('auth')->prefix('messages')->name('messages.')->group(function () {
+    Route::get('/tenancy/{tenancy}', [MessageController::class, 'tenancyIndex'])->whereNumber('tenancy')->middleware('throttle:120,1')->name('tenancy.index');
     Route::get('/{application}', [MessageController::class, 'index'])->whereNumber('application')->middleware('throttle:120,1')->name('index');
     Route::middleware('verified')->group(function () {
+        Route::post('/tenancy/{tenancy}', [MessageController::class, 'tenancyStore'])->whereNumber('tenancy')->middleware('throttle:messages')->name('tenancy.store');
         Route::post('/{application}', [MessageController::class, 'store'])->whereNumber('application')->middleware('throttle:messages')->name('store');
         Route::post('/report/{message}', [MessageController::class, 'report'])->whereNumber('message')->middleware('throttle:20,1')->name('report');
     });
+});
+
+// New: the bell in the top bar. Only the person's own notices; the list is loaded when the bell opens (JSON).
+Route::middleware('auth')->prefix('notices')->name('notices.')->group(function () {
+    Route::get('/', [NoticeController::class, 'index'])->middleware('throttle:60,1')->name('index');
+    Route::post('/read', [NoticeController::class, 'readAll'])->middleware('throttle:30,1')->name('read');
+    Route::get('/{id}', [NoticeController::class, 'open'])->where('id', '[0-9a-fA-F-]{36}')->name('open');   // marks it read, then goes to its page
 });
 
 // Printable rental agreement: the tenant, the room's landlord and admins (checked in the controller).

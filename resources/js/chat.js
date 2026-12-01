@@ -1,5 +1,7 @@
-// RSYNC messages: the conversation about one application, between the tenant and the room's landlord.
-// Used by the landlord's My rooms (Applicants window) and Applicants page, and the tenant dashboard.
+// RSYNC messages: a conversation between a tenant and the room's landlord, about one application ([data-chat="12"])
+// or about one running contract ([data-chat="t12"], /messages/tenancy/12). Used by the landlord's My rooms
+// (Applicants window), Applicants and Tenants pages, and the tenant dashboard. An application conversation turns
+// read-only once a contract was made from it; the two conversations link to each other inside the same window.
 // Markup: resources/views/partials/chat-dialog.blade.php; buttons: partials/chat-button.blade.php ([data-chat]).
 //
 // - Every message goes into the page as a text node / textContent (never parsed as HTML): it stays plain text.
@@ -29,6 +31,18 @@ export function initChat({ onRead } = {}) {
     const send = $('chat_send');
     const err = $('chat_err');
     const count = $('chat_count');
+    const tag = $('chat_tag');
+    const arch = $('chat_arch');
+    const safety = $('chat_safety');
+    const intro = $('chat_intro');
+    const current = $('chat_current');
+    const isTenancy = id => /^t\d+$/.test(String(id));
+    const threadUrl = id => isTenancy(id) ? `${base}/tenancy/${String(id).slice(1)}` : `${base}/${encodeURIComponent(id)}`;
+    const subFor = (id, room) => {
+        if (!room) return '';
+        if (isTenancy(id)) return side === 'landlord' ? `Tenant of ${room}` : `Landlord of ${room}`;
+        return side === 'landlord' ? `Applicant for ${room}` : `Landlord of ${room}`;
+    };
     const coarse = matchMedia('(pointer: coarse)');
 
     let t = null;        // the open thread: { id, name, lastId, seenId, canRead, canWrite, ids:Set }
@@ -139,6 +153,12 @@ export function initChat({ onRead } = {}) {
 
     function emptyText() {
         if (!t.canRead) return '';
+        if (t.archived) return 'There are no messages from the application.';
+        if (isTenancy(t.id)) {
+            return side === 'landlord'
+                ? `No messages yet. Write to ${firstName(t.name)} about the stay, the rent or repairs.`
+                : 'No messages yet. Write to your landlord about the stay, the rent or repairs.';
+        }
         return side === 'landlord'
             ? 'No messages yet. Say hello, or ask when they can visit.'
             : 'No messages yet. Say hello, or ask when you can see the room.';
@@ -153,7 +173,10 @@ export function initChat({ onRead } = {}) {
             if (t.ids.has(m.id)) return;
             t.ids.add(m.id);
             t.lastId = Math.max(t.lastId, m.id);
-            list.append(bubble(m));
+            // In id order: a message caught up after our own newer one goes above it.
+            const next = list.lastElementChild && Number(list.lastElementChild.dataset.id) > m.id
+                ? [...list.children].find(li => Number(li.dataset.id) > m.id) : null;
+            list.insertBefore(bubble(m), next);
             if (m.mine) mineAdded = true;
             else incoming = m;
         });
@@ -171,8 +194,23 @@ export function initChat({ onRead } = {}) {
         t.name = info.other_name || t.name;
         t.canRead = Boolean(info.can_read);
         t.canWrite = Boolean(info.can_write);
-        $('chat-title').textContent = t.name;
-        $('chat-sub').textContent = side === 'landlord' ? `Applicant for ${info.room_name}` : `Landlord of ${info.room_name}`;
+        t.archived = Boolean(info.archived);
+        $('chat-title').textContent = info.title || t.name;
+        $('chat-sub').textContent = info.subtitle || subFor(t.id, info.room_name);
+        show(tag, t.archived);
+        dlg.classList.toggle('is-archive', t.archived);
+        show(safety, !isTenancy(t.id) && !t.archived);
+        intro.textContent = info.intro || '';
+        show(intro, Boolean(info.intro) && t.canRead);
+        // The link to the application's messages comes with the first answer only (polls leave it as it is).
+        if ('archive_id' in info) {
+            show(arch, Boolean(info.archive_id));
+            if (info.archive_id) arch.dataset.chat = String(info.archive_id);
+            else delete arch.dataset.chat;
+        }
+        show(current, Boolean(info.current_id));
+        if (info.current_id) current.dataset.chat = String(info.current_id);
+        else delete current.dataset.chat;
         closedLine.querySelector('span').textContent = info.closed_reason || '';
         show(closedLine, !t.canWrite);
         show(form, t.canWrite);
@@ -190,7 +228,7 @@ export function initChat({ onRead } = {}) {
         busy = true;
         clearTimeout(timer);
         const mine = gen;
-        const res = await request(`${base}/${encodeURIComponent(t.id)}?after=${first ? 0 : t.lastId}`);
+        const res = await request(`${threadUrl(t.id)}?after=${first ? 0 : t.lastId}`);
         busy = false;
         if (mine !== gen || !t) return;   // closed or switched meanwhile
 
@@ -239,13 +277,20 @@ export function initChat({ onRead } = {}) {
 
     function open(id, { name = '', room = '', from = null } = {}) {
         if (t && drafts) drafts.set(t.id, body.value);
+        const switching = dlg.open && from && dlg.contains(from);   // "Earlier messages" / "Current messages"
         gen += 1;
         failures = 0;
         busy = false;
-        t = { id: String(id), name, lastId: 0, seenId: null, canRead: true, canWrite: false, ids: new Set() };
-        opener = from || document.activeElement;
-        $('chat-title').textContent = name || 'Messages';
-        $('chat-sub').textContent = room ? (side === 'landlord' ? `Applicant for ${room}` : `Landlord of ${room}`) : '';
+        t = { id: String(id), name: switching ? t?.name || name : name, lastId: 0, seenId: null, canRead: true, canWrite: false, archived: false, ids: new Set() };
+        if (!switching) opener = from || document.activeElement;
+        $('chat-title').textContent = switching ? 'Messages' : (name || 'Messages');
+        $('chat-sub').textContent = switching ? '' : subFor(id, room);
+        show(tag, false);
+        dlg.classList.remove('is-archive');
+        show(arch, false);
+        show(current, false);
+        show(intro, false);
+        show(safety, !isTenancy(id));
         list.replaceChildren();
         live.textContent = '';
         empty.textContent = 'Loading messages…';
@@ -260,7 +305,7 @@ export function initChat({ onRead } = {}) {
         if (!dlg.open) dlg.showModal();
         // Phones: focus the visible Back / Close button (no keyboard popping up). Laptops: the list, then the text box.
         const closeBtn = [...dlg.querySelectorAll('[data-chat-close]')].find(b => b.offsetParent !== null);
-        (coarse.matches ? closeBtn : log)?.focus({ preventScroll: true });
+        (coarse.matches && !switching ? closeBtn : log)?.focus({ preventScroll: true });
         poll(true).then(() => {
             if (t && t.canWrite && !coarse.matches && dlg.open && document.activeElement === log) body.focus();
         });
@@ -322,7 +367,7 @@ export function initChat({ onRead } = {}) {
         const mine = gen;
         send.disabled = true;
         send.textContent = 'Sending…';
-        const res = await request(`${base}/${encodeURIComponent(t.id)}`, {
+        const res = await request(threadUrl(t.id), {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ body: text }),
@@ -340,9 +385,14 @@ export function initChat({ onRead } = {}) {
         drafts.delete(t.id);
         resize();
         updateCount();
+        // Keep the poll position: a message from the other person that came in since the last poll has a
+        // lower id than ours and would be skipped by ?after=<our id>. Poll now to catch up (ours is deduplicated).
+        const lastId = t.lastId;
         addMessages([res.data.message], false);
+        t.lastId = lastId;
         markSeen();
         body.focus();
+        poll(false);
     });
 
     // ── Report a message ──
@@ -397,14 +447,14 @@ export function initChat({ onRead } = {}) {
 
     // A notice link like ?chat=12 opens that conversation once the page is ready.
     const wanted = new URLSearchParams(location.search).get('chat');
-    if (wanted && /^\d+$/.test(wanted)) {
+    if (wanted && /^t?\d+$/.test(wanted)) {
         const buttons = [...document.querySelectorAll(`[data-chat="${wanted}"]`)];
         const btn = buttons.find(b => b.offsetParent !== null) || buttons[0];
         const url = new URL(location.href);
         url.searchParams.delete('chat');
         history.replaceState(null, '', url.pathname + url.search + url.hash);
         // After the page has finished loading, so nothing that happens during loading takes the focus away again.
-        const go = () => requestAnimationFrame(() => open(wanted, { name: btn.dataset.chatName, room: btn.dataset.chatRoom, from: btn }));
+        const go = () => requestAnimationFrame(() => { btn.scrollIntoView({ block: 'center' }); open(wanted, { name: btn.dataset.chatName, room: btn.dataset.chatRoom, from: btn }); });
         if (btn) {
             if (document.readyState === 'complete') go();
             else window.addEventListener('load', go, { once: true });

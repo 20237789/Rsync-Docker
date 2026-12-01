@@ -11,9 +11,10 @@ use Illuminate\Http\Request;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
- * Messages about one application, between the tenant who applied and the room's landlord (JSON).
- * Every request finds the thread through MessageThread::find(), which only answers for those two people;
- * anyone else gets 404, the same as a thread that does not exist.
+ * Messages between a tenant and a room's landlord (JSON): about one application (/messages/{application})
+ * or about one running contract (/messages/tenancy/{tenancy}).
+ * Every request finds the thread through MessageThread::find() / forTenancy(), which only answer for those
+ * two people; anyone else gets 404, the same as a thread that does not exist.
  */
 class MessageController extends Controller
 {
@@ -23,7 +24,23 @@ class MessageController extends Controller
      */
     public function index(Request $request, string $application): JsonResponse
     {
-        $thread = $this->thread($request, $application);
+        return $this->show($request, $this->thread($request, $application));
+    }
+
+    /** GET /messages/tenancy/{tenancy}?after=ID — the same, for the conversation about a contract. */
+    public function tenancyIndex(Request $request, string $tenancy): JsonResponse
+    {
+        return $this->show($request, MessageThread::forTenancy($request->user(), $tenancy) ?? abort(404));
+    }
+
+    /** POST /messages/tenancy/{tenancy} — send a message about a contract. */
+    public function tenancyStore(Request $request, string $tenancy): JsonResponse
+    {
+        return $this->write($request, MessageThread::forTenancy($request->user(), $tenancy) ?? abort(404));
+    }
+
+    private function show(Request $request, MessageThread $thread): JsonResponse
+    {
         $after = $request->query('after');
         $after = is_scalar($after) && ctype_digit((string) $after) ? (int) $after : 0;
 
@@ -34,7 +51,7 @@ class MessageController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'thread' => $thread->summary(),
+            'thread' => $thread->summary(first: $after === 0),
             'messages' => $messages->map(fn ($m) => $thread->present($m, $reported))->values(),
             'seen_id' => $thread->seenId(),
         ]);
@@ -43,7 +60,11 @@ class MessageController extends Controller
     /** POST /messages/{application} — send a message (plain text, 1 to 1000 characters). */
     public function store(Request $request, string $application): JsonResponse
     {
-        $thread = $this->thread($request, $application);
+        return $this->write($request, $this->thread($request, $application));
+    }
+
+    private function write(Request $request, MessageThread $thread): JsonResponse
+    {
         if (! $thread->canWrite()) {
             return $this->error($thread->closedReason() ?? 'This conversation is closed.', 409);
         }
@@ -56,11 +77,7 @@ class MessageController extends Controller
             return $this->error('Please keep your message to ' . ApplicationMessage::MAX . ' characters or fewer.');
         }
 
-        $message = ApplicationMessage::create([
-            'application_id' => $thread->app->application_id,
-            'sender_id' => $request->user()->user_id,
-            'body' => $body,
-        ]);
+        $message = ApplicationMessage::create($thread->newMessage($body));
 
         ApplicationNotifier::message($thread);   // never throws
 
@@ -71,7 +88,7 @@ class MessageController extends Controller
     public function report(Request $request, string $message): JsonResponse
     {
         $msg = ctype_digit($message) ? ApplicationMessage::find((int) $message) : null;
-        $thread = $msg ? MessageThread::find($request->user(), $msg->application_id) : null;
+        $thread = $msg ? MessageThread::forMessage($request->user(), $msg) : null;
         if (! $msg || ! $thread || ! $thread->canRead()) {
             abort(404);
         }

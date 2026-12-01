@@ -1,5 +1,5 @@
 // RSYNC landlord dashboard ("My rooms"): room cards, the 3-step Add room window, Edit room, Add tenant,
-// a room's applicants (with viewing times), notices, and a confirm window for Delete room / Move out / Remove photo.
+// a room's applicants (with viewing times), and a confirm window for Delete room / Move out / Remove photo.
 // Every action posts to its own address (data-url-* on <body>) with Laravel's CSRF token, exactly as before;
 // the windows are native <dialog> elements (focus stays inside, Esc closes, focus returns to the button).
 
@@ -7,7 +7,6 @@ import './public-nav.js';   // the top bar: account menu and phone Menu
 import { createPicker } from './maps.js';
 import { shrinkInput, submitAfterShrinking } from './image-shrink.js';
 import { initViewingActions } from './applicant-actions.js';
-import { initNoticePager } from './notice-pager.js';
 import { initChat } from './chat.js';
 
 const page = document.body.dataset;
@@ -62,7 +61,6 @@ $$('dialog.dlg').forEach(dlg => {
 });
 
 // ── Notices: 3 at a time ──
-initNoticePager($('#landlord-notice-list'), $('#notices .notice-pager'));
 
 // ── Flash message ──
 $('[data-flash-close]')?.addEventListener('click', e => {

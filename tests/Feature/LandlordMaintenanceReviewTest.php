@@ -43,7 +43,7 @@ class LandlordMaintenanceReviewTest extends TestCase
 
         $this->actingAs($me)->post('/landlord/maintenance/status', ['request_id' => $req->request_id, 'status' => 'In Progress', 'landlord_note' => '  Plumber comes Monday. '])
             ->assertRedirect(route('landlord.maintenance'))
-            ->assertSessionHas('msg', 'MR-' . str_pad((string) $req->request_id, 3, '0', STR_PAD_LEFT) . ' marked In Progress.');
+            ->assertSessionHas('msg', '"Leaking faucet" moved to In progress.');
 
         $req->refresh();
         $this->assertSame('In Progress', $req->status);
@@ -64,11 +64,11 @@ class LandlordMaintenanceReviewTest extends TestCase
         $req->forceFill(['resolved_at' => '2026-05-01 10:00:00'])->save();
 
         $this->actingAs($me)->post('/landlord/maintenance/status', ['request_id' => $req->request_id, 'status' => 'In Progress'])
-            ->assertSessionHas('msg', 'err:MR-' . str_pad((string) $req->request_id, 3, '0', STR_PAD_LEFT) . ' is already completed.');
+            ->assertSessionHas('msg', 'err:"Leaking faucet" is already done.');
         $this->assertSame('Completed', $req->fresh()->status);
 
         $this->post('/landlord/maintenance/status', ['request_id' => $req->request_id, 'status' => 'Completed', 'landlord_note' => 'Thanks!'])
-            ->assertSessionHas('msg', 'Reply on MR-' . str_pad((string) $req->request_id, 3, '0', STR_PAD_LEFT) . ' saved.');
+            ->assertSessionHas('msg', 'Your reply on "Leaking faucet" was saved.');
         $req->refresh();
         $this->assertSame('Thanks!', $req->landlord_note);
         $this->assertSame('2026-05-01 10:00:00', $req->resolved_at->format('Y-m-d H:i:s'));   // first completion time kept
@@ -119,7 +119,7 @@ class LandlordMaintenanceReviewTest extends TestCase
         $this->assertSame('In Progress', $subReq->fresh()->status);
     }
 
-    public function test_status_filter_and_review_form_on_the_page(): void
+    public function test_board_columns_and_the_status_switch(): void
     {
         $me = $this->user('me@gmail.com', 'landlord');
         $tenant = $this->user('tina@gmail.com', 'tenant');
@@ -129,15 +129,15 @@ class LandlordMaintenanceReviewTest extends TestCase
         $done->forceFill(['description' => 'Fixed light'])->save();
 
         $this->actingAs($me)->get('/landlord/maintenance')->assertOk()
-            ->assertSee('Broken lock')->assertSee('Fixed light')
+            ->assertSeeInOrder(['id="col-new"', 'Broken lock', 'id="col-ip"', 'Nothing in progress.', 'id="col-ok"', 'Fixed light'], false)
             ->assertSee('Tina')
             ->assertSee(route('landlord.maintenance.status'), false)
-            ->assertSee('href="' . route('landlord.maintenance', ['status' => 'In Progress']) . '"', false);
+            ->assertSee('Start work')->assertSee('Mark as done')->assertSee('data-reply="' . $pending->request_id . '"', false);
 
-        $this->get('/landlord/maintenance?status=Pending')->assertSee('Broken lock')->assertDontSee('Fixed light')
-            ->assertSee('name="filter" value="Pending"', false);
-        $this->get('/landlord/maintenance?status=Completed')->assertSee('Fixed light')->assertDontSee('Broken lock')->assertSee('Save reply');
-        $this->get('/landlord/maintenance?status=bogus')->assertSee('Broken lock')->assertSee('Fixed light');   // unknown = All
+        // ?status= picks the column shown first on phones; the forms carry it back.
+        $this->get('/landlord/maintenance?status=Completed')->assertSee('aria-pressed="true" aria-controls="col-ok"', false)
+            ->assertSee('name="filter" value="Completed"', false);
+        $this->get('/landlord/maintenance?status=bogus')->assertSee('aria-pressed="true" aria-controls="col-new"', false);   // unknown = the first column
 
         // After saving from a filtered list, the landlord comes back to the same filter.
         $this->post('/landlord/maintenance/status', ['request_id' => $pending->request_id, 'status' => 'In Progress', 'filter' => 'Pending'])

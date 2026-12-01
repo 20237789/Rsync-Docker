@@ -88,8 +88,6 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
         </div>
     @endif
 
-    @include('landlord.partials.notices')
-
     @if ($rooms->isEmpty())
         <div class="empty">
             <h2>No rooms yet</h2>

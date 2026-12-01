@@ -21,6 +21,7 @@ class Tenancy extends Model
     protected $fillable = [
         'user_id',
         'room_id',
+        'application_id',   // the application this contract was made from (null for older contracts)
         'start_date',
         'end_date',
         'status',
@@ -47,6 +48,7 @@ class Tenancy extends Model
         return [
             'user_id' => 'integer',
             'room_id' => 'integer',
+            'application_id' => 'integer',
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
             'monthly_rent' => 'float',
@@ -67,6 +69,46 @@ class Tenancy extends Model
     public function room(): BelongsTo
     {
         return $this->belongsTo(Room::class, 'room_id', 'room_id');
+    }
+
+    /** Messages between the tenant and the room's landlord during this stay (App\Support\MessageThread). */
+    public function messages(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ApplicationMessage::class, 'tenancy_id', 'tenant_id');
+    }
+
+    /**
+     * Where the stay is now, compared with $today (Philippine date):
+     * ['state' => 'upcoming'|'active'|'ending'|'ended', 'days' => int, 'words' => 'Starts tomorrow'|...].
+     * "ending" = 30 days or fewer left.
+     */
+    public function stayStatus(?\Carbon\CarbonInterface $today = null): array
+    {
+        $today = \Carbon\Carbon::parse(($today ?? now('Asia/Manila'))->toDateString());
+        $plural = fn (int $n) => $n === 1 ? 'day' : 'days';
+        if ($this->start_date && $this->start_date->copy()->startOfDay()->gt($today)) {
+            $n = (int) $today->diffInDays($this->start_date->copy()->startOfDay());
+
+            return ['state' => 'upcoming', 'days' => $n, 'words' => $n === 1 ? 'Starts tomorrow' : "Starts in {$n} {$plural($n)}"];
+        }
+        if (! $this->end_date) {
+            return ['state' => 'active', 'days' => 0, 'words' => 'Active'];
+        }
+        $left = (int) $today->diffInDays($this->end_date->copy()->startOfDay(), false);
+        if ($left < 0) {
+            $n = -$left;
+
+            return ['state' => 'ended', 'days' => $n, 'words' => "Contract ended {$n} {$plural($n)} ago"];
+        }
+        if ($left <= 30) {
+            return ['state' => 'ending', 'days' => $left, 'words' => match ($left) {
+                0 => 'Ends today',
+                1 => 'Ends tomorrow',
+                default => "Ends in {$left} days",
+            }];
+        }
+
+        return ['state' => 'active', 'days' => $left, 'words' => 'Active'];
     }
 
     /** True when the tenant has accepted the current version of this contract. */

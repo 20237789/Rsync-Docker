@@ -123,7 +123,10 @@
                         $start = $b->start_date;
                         $end = $b->end_date;
                         $days = (int) round(($end->getTimestamp() - $start->getTimestamp()) / 86400);
-                        $left = max(0, (int) now()->startOfDay()->diffInDays($end, false));
+                        $stay = $b->stayStatus($now);
+                        // Before the stay starts: "Starts in 3 days"; during it: "12 days left of 31" (never more than the total).
+                        $left = min($days, max(0, (int) $now->copy()->startOfDay()->diffInDays($end->copy()->startOfDay(), false)));
+                        $stayNote = $stay['state'] === 'upcoming' ? $stay['words'] : $left . ' ' . ($left === 1 ? 'day' : 'days') . ' left of ' . $days;
                     @endphp
                     <article class="room-sum">
                         <div class="rs-head">
@@ -131,12 +134,12 @@
                                 <h3>{{ $b->room->room_name }}</h3>
                                 @if ($b->room->address)<p class="rs-addr"><i class="bx bx-map" aria-hidden="true"></i>{{ $b->room->address }}</p>@endif
                             </div>
-                            <span class="rs-live">Renting now</span>
+                            <span class="rs-live">{{ $stay['state'] === 'upcoming' ? 'Starts soon' : 'Renting now' }}</span>
                         </div>
 
                         <dl class="rs-grid">
                             <div><dt>Rent</dt><dd>{{ $peso($b->monthly_rent ?? $b->room->price) }} <small>a month</small></dd></div>
-                            <div class="rs-wide"><dt>Stay</dt><dd>{{ $start->format('M d, Y') }} to {{ $end->format('M d, Y') }} <small>{{ $left }} {{ $left === 1 ? 'day' : 'days' }} left of {{ $days }}</small></dd></div>
+                            <div class="rs-wide"><dt>Stay</dt><dd>{{ $start->format('M d, Y') }} to {{ $end->format('M d, Y') }} <small>{{ $stayNote }}</small></dd></div>
                             <div><dt>Sharing</dt><dd>{{ (int) $b->room->current_occupants }} of {{ (int) $b->room->max_occupants }} <small>occupants</small></dd></div>
                         </dl>
 
@@ -147,6 +150,13 @@
                             @else
                                 <a href="{{ route('contracts.show', $b->tenant_id) }}" class="btn btn-sun" target="_blank" rel="noopener">Review and accept your contract</a>
                             @endif
+                            {{-- The conversation with the landlord during the stay (the application's messages are linked inside). --}}
+                            @include('partials.chat-button', [
+                                'chatApp' => 't' . $b->tenant_id, 'chatName' => $b->room->owner?->name ?? 'The landlord', 'chatRoom' => $b->room->room_name,
+                                'chatUnread' => (int) ($unreadTenancy[$b->tenant_id] ?? 0),
+                                'chatLabel' => 'Message landlord', 'chatSr' => 'about ' . $b->room->room_name,
+                                'chatClass' => 'btn btn-line',
+                            ])
                         </div>
                     </article>
                 @empty
@@ -339,7 +349,9 @@
             <div class="app-grid">
             @foreach ($applications as $app)
                 @php
-                    $open = $app->isActive();
+                    // A contract was made from it: no viewing or cancelling any more, the messages are only to read.
+                    $became = in_array((int) $app->application_id, $archivedApps, true);
+                    $open = $app->isActive() && ! $became;
                     $plans = array_filter([
                         $app->move_in_date ? 'Move in ' . $app->move_in_date->format('M j, Y') : null,
                         $app->stayWords(),
@@ -411,6 +423,8 @@
 
                         @if ($app->status === 'Pending')
                             <div class="room-card-note">Waiting for the landlord's answer. They can see your contact details.</div>
+                        @elseif ($became)
+                            <div class="room-card-note ok">You rent this room now. To write to the landlord, use Message landlord on My room.</div>
                         @elseif ($app->status === 'Verified')
                             <div class="room-card-note ok">The landlord verified your application. They will contact you about the next steps.</div>
                         @elseif ($app->status === 'Rejected')
@@ -419,14 +433,16 @@
                             <div class="room-card-note off">You cancelled this application. Your contact details are hidden from the landlord.</div>
                         @endif
 
-                        {{-- Messages with the landlord: open while the application is; afterwards only to read the history. --}}
-                        @if ($open || in_array((int) $app->application_id, $withMessages, true))
+                        {{-- Messages with the landlord: open while the application is; afterwards (closed, or it became
+                             a contract: then the conversation goes on from My room) only to read the history. --}}
+                        @php $chatOpen = $open; @endphp
+                        @if ($chatOpen || in_array((int) $app->application_id, $withMessages, true))
                             <div class="app-chat">
                                 @include('partials.chat-button', [
                                     'chatApp' => $app->application_id, 'chatName' => $app->landlord_name ?: 'The landlord', 'chatRoom' => $app->room_name,
                                     'chatUnread' => (int) ($unreadMessages[$app->application_id] ?? 0),
-                                    'chatLabel' => $open ? 'Message landlord' : 'Read messages', 'chatSr' => 'about ' . $app->room_name,
-                                    'chatClass' => $open ? 'btn btn-ink btn-sm' : 'btn btn-line btn-sm',
+                                    'chatLabel' => $chatOpen ? 'Message landlord' : 'Read messages', 'chatSr' => 'about ' . $app->room_name,
+                                    'chatClass' => $chatOpen ? 'btn btn-ink btn-sm' : 'btn btn-line btn-sm',
                                 ])
                             </div>
                         @endif

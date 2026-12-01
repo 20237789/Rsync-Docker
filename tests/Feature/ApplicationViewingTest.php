@@ -612,7 +612,7 @@ class ApplicationViewingTest extends TestCase
         $this->assertSame(1, RoomApplication::count());
     }
 
-    public function test_landlord_notices_box_with_paging_and_mark_all_read(): void
+    public function test_landlord_notices_bell_with_paging_and_mark_all_read(): void
     {
         $landlord = $this->user('l@gmail.com', 'landlord');
         $room = $this->room($landlord);
@@ -623,21 +623,24 @@ class ApplicationViewingTest extends TestCase
         }
         $other = $this->user('o@gmail.com', 'landlord');
 
-        $page = $this->actingAs($landlord)->get('/landlord/dashboard')->assertOk()
-            ->assertSee('Notices')
-            ->assertSee('aria-label="4 new"', false)
-            ->assertSeeInOrder(['Tenant 4 applied for Pine Loft 2.', 'Tenant 1 applied for Pine Loft 2.'])
-            ->assertSee('data-per-page="3"', false)
-            ->assertSee('data-notice-next', false)
-            ->assertSee('href="' . route('landlord.applicants') . '#app-', false)
-            ->assertSee('Mark all as read');
+        // The bell in the top bar has the count; the list itself is loaded when it opens (no Notices card any more).
+        $this->actingAs($landlord)->get('/landlord/dashboard')->assertOk()
+            ->assertSee('aria-label="Notices, 4 new"', false)
+            ->assertDontSee('id="notices"', false)
+            ->assertDontSee('data-notice-next', false);
+
+        $this->getJson('/notices')->assertOk()
+            ->assertJsonPath('unread', 4)
+            ->assertJsonPath('items.0.text', 'Tenant 4 applied for Pine Loft 2.')
+            ->assertJsonPath('items.3.text', 'Tenant 1 applied for Pine Loft 2.')
+            ->assertJsonPath('items.0.unread', true);
 
         $this->actingAs($other)->post(route('landlord.notifications.read'));
         $this->assertSame(4, $landlord->unreadNotifications()->count());   // only my own are marked
 
         $this->actingAs($landlord)->post(route('landlord.notifications.read'))->assertRedirect(route('landlord.dashboard'))->assertSessionHas('msg', 'All notices were marked as read.');
         $this->assertSame(0, $landlord->unreadNotifications()->count());
-        $this->get('/landlord/dashboard')->assertDontSee('Mark all as read')->assertSee('Tenant 4 applied for Pine Loft 2.');
+        $this->get('/landlord/dashboard')->assertSee('aria-label="Notices"', false)->assertDontSee('data-nt-badge', false);
 
         $this->actingAs($this->user('k@gmail.com'))->post(route('landlord.notifications.read'))->assertRedirect(route('login'));
     }

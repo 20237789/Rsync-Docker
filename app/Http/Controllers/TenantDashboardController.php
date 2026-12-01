@@ -20,7 +20,7 @@ class TenantDashboardController extends Controller
         $user = $request->user();
 
         // "Your Applied Rooms": the tenant's Active rentals, oldest start first (same query as before).
-        $bookings = Tenancy::with(['room' => fn ($q) => $q->withListingInfo()])
+        $bookings = Tenancy::with(['room' => fn ($q) => $q->withListingInfo(), 'room.owner:user_id,name'])
             ->where('user_id', $user->user_id)
             ->where('status', 'Active')
             ->orderBy('start_date')
@@ -69,15 +69,22 @@ class TenantDashboardController extends Controller
         $paidTotal = (float) $payments->where('status', 'Verified')->sum('amount');
         $waitingTotal = (float) $payments->where('status', 'Pending')->sum('amount');
 
-        // Unread messages from the landlord, per application ("2 new" on Message landlord).
+        // Unread messages from the landlord, per application ("2 new" on Message landlord) and per contract (My room).
         $unreadMessages = \App\Support\MessageThread::unreadCounts($user, $applications->pluck('application_id'), asLandlord: false);
+        $unreadTenancy = \App\Support\MessageThread::unreadCounts($user, $bookings->pluck('tenant_id'), asLandlord: false, kind: \App\Support\MessageThread::TENANCY);
+        // Applications that became a contract: their conversation is read-only now ("Read messages").
+        $archivedApps = $applications->isEmpty() ? []
+            : \App\Support\MessageThread::archivedApplicationIds($applications,
+                Tenancy::where('user_id', $user->user_id)->get(['tenant_id', 'user_id', 'room_id', 'application_id']));
         // Closed applications keep a "Read messages" button only when there is something to read.
-        $closedIds = $applications->reject(fn ($a) => $a->isActive())->pluck('application_id');
+        $closedIds = $applications->filter(fn ($a) => ! $a->isActive() || in_array((int) $a->application_id, $archivedApps, true))->pluck('application_id');
         $withMessages = $closedIds->isEmpty() ? [] : \App\Models\ApplicationMessage::whereIn('application_id', $closedIds)
             ->distinct()->pluck('application_id')->map(fn ($id) => (int) $id)->all();
 
         return view('tenant.dashboard', [
             'unreadMessages' => $unreadMessages,
+            'unreadTenancy' => $unreadTenancy,
+            'archivedApps' => $archivedApps,
             'withMessages' => $withMessages,
             'notifications' => $notifications,
             'unreadCount' => $unreadCount,

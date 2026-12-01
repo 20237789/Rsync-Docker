@@ -113,7 +113,7 @@ class ApplicationNotice extends Notification
     }
 
     /** Text with Markdown's link / emphasis / heading characters escaped (HTML is escaped by the mail view). */
-    private static function plain(string $text): string
+    public static function plain(string $text): string
     {
         return preg_replace('/([\\\\`*_\[\]()#!|~])/', '\\\\$1', $text) ?? $text;
     }

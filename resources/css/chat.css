@@ -115,3 +115,22 @@
 /* Safety tip under the header: quiet, one line on laptops. */
 .chat-safety { margin: 0; padding: 8px 20px; display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; color: #4a4a57; background: #f7f5f0; border-bottom: 1px solid #ebe7de; }
 .chat-safety .bx { font-size: 16px; color: #8a5a06; margin-top: 1px; }
+
+/* Contract conversations: the bar to the application's earlier messages, the first line, the read-only archive. */
+.chat-arch{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:0 20px;min-height:48px;border:0;border-bottom:1px solid #ebe7de;background:#f7f5f0;font:inherit;font-size:14.5px;font-weight:600;color:var(--c-ink);text-align:left;cursor:pointer;flex:none;}
+.chat-arch span{text-decoration:underline;text-underline-offset:3px;}
+.chat-arch .bx{font-size:19px;color:#55555f;}
+.chat-arch .bx-chevron-right{margin-left:auto;font-size:22px;color:var(--c-ink);}
+.chat-arch:hover{background:#f1eee6;}
+.chat-arch:focus-visible{outline-offset:-3px;}
+.chat-sys{display:table;margin:0 auto 12px;font-size:13.5px;color:var(--c-ink2);background:var(--c-soft);border:1px solid var(--c-line);border-radius:999px;padding:4px 14px;text-align:center;max-width:100%;}
+.chat-tag{display:inline-block;margin-left:6px;padding:1px 9px;border-radius:999px;background:#ecebe6;color:#45454f;font-size:12.5px;font-weight:700;vertical-align:2px;}
+.chat.is-archive .chat-h{background:var(--c-soft);}
+.chat-closed{align-items:center;}
+.chat-closed span{flex:1;min-width:0;}
+.chat-closed .chat-btn{flex:none;margin-left:auto;}
+@media (max-width:640px){
+    .chat-arch{padding:0 14px;}
+    .chat-closed{flex-wrap:wrap;}
+    .chat-closed .chat-btn{flex:1 1 100%;margin-left:0;}
+}

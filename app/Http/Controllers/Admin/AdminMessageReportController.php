@@ -19,10 +19,12 @@ class AdminMessageReportController extends Controller
     public function index(Request $request)
     {
         $reports = MessageReport::with([
-            'message:id,application_id,sender_id,body,created_at',
+            'message:id,application_id,tenancy_id,sender_id,body,created_at',
             'message.sender:user_id,name,email,role',
             'message.application:application_id,room_id',
             'message.application.room:room_id,room_name',
+            'message.tenancy:tenant_id,room_id',          // messages sent during a stay (no application)
+            'message.tenancy.room:room_id,room_name',
             'reporter:user_id,name,email,role',
         ])
             ->orderByDesc('created_at')
