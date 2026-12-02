@@ -70,15 +70,15 @@ class PublicNavTest extends TestCase
     {
         $html = $this->actingAs($this->user('t@gmail.com'))->get('/rooms')->getContent();
 
-        $dash = route('tenant.dashboard');
-        $this->assertStringContainsString('href="' . $dash . '#overview"', $this->tab($html, 'My room'));
-        $this->assertStringContainsString('href="' . $dash . '#payments"', $this->tab($html, 'Payments'));
-        $this->assertStringContainsString('href="' . $dash . '#maintenance"', $this->tab($html, 'Repairs'));
+        $this->assertStringContainsString('href="' . route('tenant.dashboard') . '"', $this->tab($html, 'My room'));
+        $this->assertStringContainsString('href="' . route('tenant.payments') . '"', $this->tab($html, 'Payments'));
+        $this->assertStringContainsString('href="' . route('tenant.repairs') . '"', $this->tab($html, 'Repairs'));
+        $this->assertStringContainsString('href="' . route('tenant.applications') . '"', $this->tab($html, 'Applications'));
         $this->assertNotNull($this->tab($html, 'Find a room'));
 
-        // Account menu: a button that opens a hidden menu with Applications, Account and Log out.
+        // Account menu: a button that opens a hidden menu with Account and Log out.
         $this->assertStringContainsString('<button type="button" class="pn-acct-btn" data-pn-toggle aria-expanded="false" aria-controls="pn-acct-menu">', $html);
-        $this->assertMatchesRegularExpression('~<div class="pn-pop" id="pn-acct-menu" hidden>.*' . preg_quote($dash . '#applications', '~') . '.*' . preg_quote(route('account'), '~') . '.*' . preg_quote(route('logout'), '~') . '.*Log out~s', $html);
+        $this->assertMatchesRegularExpression('~<div class="pn-pop" id="pn-acct-menu" hidden>.*' . preg_quote(route('account'), '~') . '.*' . preg_quote(route('logout'), '~') . '.*Log out~s', $html);
         $this->assertStringContainsString('Kobe B.', $html);
         $this->assertStringContainsString('Tenant · t@gmail.com', $html);
 

@@ -85,7 +85,7 @@ class AccountController extends Controller
             'age' => \Illuminate\Support\Carbon::parse($data['birthday'])->age,
         ])->save();
 
-        return back()->with('msg', 'Your details were saved.');
+        return $this->backTo('details', 'Your details were saved.');
     }
 
     /** POST /account/password */
@@ -121,7 +121,7 @@ class AccountController extends Controller
             report($e);
         }
 
-        return back()->with('msg', 'Your password was changed.');
+        return $this->backTo('password', 'Your password was changed.');
     }
 
     /** POST /account/valid-id: tenants upload a government or school ID. Private, like the business permit. */
@@ -144,7 +144,7 @@ class AccountController extends Controller
             PrivateFiles::store($request->file('valid_id'), $name);
         } catch (\Throwable $e) {
             report($e);
-            return back()->with('msg', "err:We couldn't upload the ID right now. Please try again.");
+            return $this->backTo('valid-id', "err:We couldn't upload the ID right now. Please try again.");
         }
 
         $old = $user->valid_id;
@@ -153,7 +153,7 @@ class AccountController extends Controller
             PrivateFiles::delete($old);
         }
 
-        return back()->with('msg', 'Your valid ID was uploaded.');
+        return $this->backTo('valid-id', 'Your valid ID was uploaded.');
     }
 
     /** GET /account/valid-id/{id}: the tenant, admins, and the tenant's landlord (current or applied to) may open it. */
@@ -187,7 +187,7 @@ class AccountController extends Controller
             RoomPhotos::store($request->file('photo'), $name);
         } catch (\Throwable $e) {
             report($e);
-            return back()->with('msg', "err:We couldn't upload the picture right now. Please try again.");
+            return $this->backTo('profile', "err:We couldn't upload the picture right now. Please try again.");
         }
 
         $old = $user->profile_photo;
@@ -196,7 +196,7 @@ class AccountController extends Controller
             RoomPhotos::delete($old);   // fine if it is already gone
         }
 
-        return back()->with('msg', 'Your profile picture was updated.');
+        return $this->backTo('profile', 'Your profile picture was updated.');
     }
 
     /** POST /account/photo/remove */
@@ -208,7 +208,7 @@ class AccountController extends Controller
             $user->forceFill(['profile_photo' => null])->save();
         }
 
-        return back()->with('msg', 'Your profile picture was removed.');
+        return $this->backTo('profile', 'Your profile picture was removed.');
     }
 
     /**
@@ -258,7 +258,7 @@ class AccountController extends Controller
             PrivateFiles::store($request->file($field), $name);
         } catch (\Throwable $e) {
             report($e);
-            return back()->with('msg', $isPermit
+            return $this->backTo('documents', $isPermit
                 ? "err:We couldn't upload the permit right now. Please try again."
                 : "err:We couldn't upload the document right now. Please try again.");
         }
@@ -274,7 +274,7 @@ class AccountController extends Controller
             PrivateFiles::delete($old);
         }
 
-        return back()->with('msg', $isPermit
+        return $this->backTo('documents', $isPermit
             ? 'Business permit uploaded. An admin will review it.'
             : "{$doc['label']} uploaded. An admin will review it.");
     }
@@ -304,6 +304,15 @@ class AccountController extends Controller
         abort_unless($file, 404);
 
         return $this->inline($file, 'business-permit-' . $id);
+    }
+
+    /**
+     * Back to the Account page with a one-line message ("err:..." = red), opening the tab of the form that was sent
+     * (account/show.blade.php reads "account_tab"; with errors it picks the tab from the error bag instead).
+     */
+    private function backTo(string $tab, string $msg): RedirectResponse
+    {
+        return back()->with('msg', $msg)->with('account_tab', $tab);
     }
 
     /** Shows a private file in the browser, never cached. */

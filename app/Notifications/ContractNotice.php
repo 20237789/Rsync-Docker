@@ -8,7 +8,7 @@ use Illuminate\Notifications\Notification;
 
 /**
  * Tells a tenant about a new contract (landlord assigned them) or a changed one (landlord edited it).
- * Two channels: an email, and a row in `notifications` shown on the tenant dashboard.
+ * Two channels: an email, and a row in `notifications` shown under the Notices bell (it opens the contract: NoticeController::open).
  * Sent right away (not queued) through App\Support\ContractNotifier, which keeps a failed
  * email from breaking the landlord's request.
  */

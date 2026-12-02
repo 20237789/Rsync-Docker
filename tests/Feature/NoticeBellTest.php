@@ -59,8 +59,9 @@ class NoticeBellTest extends TestCase
         $s = $this->user('s@gmail.com', 'sublessor');
         $this->actingAs($s)->get('/landlord/dashboard')->assertSee('aria-label="Notices"', false)->assertDontSee('data-nt-badge', false);
 
-        // Tenants keep their dashboard card; admins and guests get no bell.
-        $this->actingAs($this->user('t@gmail.com', 'tenant'))->get('/rooms')->assertOk()->assertDontSee('pn-bell', false);
+        // Tenants get the bell too (after the account button); admins and guests get none.
+        $this->actingAs($this->user('t@gmail.com', 'tenant'))->get('/rooms')->assertOk()
+            ->assertSeeInOrder(['class="pn-acct"', 'class="pn-bell"', 'class="pn-phone-ava"'], false);
         $this->actingAs($this->user('a@gmail.com', 'admin'))->get('/')->assertOk()->assertDontSee('pn-bell', false);
         auth()->logout();
         $this->get('/')->assertOk()->assertDontSee('pn-bell', false);

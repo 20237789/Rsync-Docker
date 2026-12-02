@@ -372,9 +372,9 @@ class ApplicationViewingTest extends TestCase
         $tenant = $this->user('k@gmail.com', 'tenant', 'Kenneth');
         $app = $this->app($tenant, $room);
 
-        $this->actingAs($tenant)->get('/tenant/dashboard')->assertSee('Cancel application')->assertSee('data-cancel-form', false);
+        $this->actingAs($tenant)->get('/tenant/applications')->assertSee('Cancel application')->assertSee('data-cancel-form', false);
         $this->actingAs($tenant)->post(route('tenant.applications.cancel', $app->application_id))
-            ->assertRedirect(route('tenant.dashboard') . '#applications')
+            ->assertRedirect(route('tenant.applications'))
             ->assertSessionHas('msg', 'Your application for Pine Loft 2 was cancelled. The landlord can no longer see your contact details for it.');
 
         $this->assertSame('Cancelled', $app->fresh()->status);
@@ -386,7 +386,7 @@ class ApplicationViewingTest extends TestCase
         $this->actingAs($landlord)->post('/landlord/applications/verify', ['application_id' => $app->application_id, 'room_id' => $room->room_id])
             ->assertExactJson(['status' => 'error', 'message' => 'The tenant cancelled this application.']);
         $this->actingAs($landlord)->get('/landlord/dashboard')->assertSee('0 applicants waiting');
-        $this->actingAs($tenant)->get('/tenant/dashboard')->assertSee('You cancelled this application.')->assertDontSee('data-cancel-form', false);
+        $this->actingAs($tenant)->get('/tenant/applications')->assertSee('You cancelled this application.')->assertDontSee('data-cancel-form', false);
     }
 
     public function test_tenant_can_apply_again_after_cancelling(): void
@@ -430,11 +430,11 @@ class ApplicationViewingTest extends TestCase
         $this->assertSame('confirmed', $app->fresh()->viewing_status);
         Notification::assertSentTo($tenant, ApplicationNotice::class, fn (ApplicationNotice $n, array $ch) => $n->kind === ApplicationNotice::VIEWING_CONFIRMED && $ch === ['database']
             && $n->sentence() === 'Mang Jose confirmed the viewing of Pine Loft 2 on Sat, Nov 28 · 10:00 AM. Place: 33 Pinsao Rd, Baguio.'
-            && $n->url() === route('tenant.dashboard') . '#applications');
+            && $n->url() === route('tenant.applications') . '#application-' . $app->application_id);
 
         $this->actingAs($landlord)->post('/landlord/applications/viewing/confirm', ['application_id' => $app->application_id])
             ->assertExactJson(['status' => 'error', 'message' => 'This viewing time is already confirmed.']);
-        $this->actingAs($tenant)->get('/tenant/dashboard')->assertSee('Viewing set: Sat, Nov 28 · 10:00 AM')->assertSee('33 Pinsao Rd, Baguio');
+        $this->actingAs($tenant)->get('/tenant/applications')->assertSee('Viewing set: Sat, Nov 28 · 10:00 AM')->assertSee('33 Pinsao Rd, Baguio');
     }
 
     public function test_landlord_picks_another_time_and_the_tenant_accepts_it(): void
@@ -457,7 +457,10 @@ class ApplicationViewingTest extends TestCase
         // The landlord can't confirm their own suggestion; the tenant sees it and can accept it.
         $this->actingAs($landlord)->post('/landlord/applications/viewing/confirm', ['application_id' => $app->application_id])
             ->assertExactJson(['status' => 'error', 'message' => 'You suggested this time. The tenant needs to confirm it.']);
-        $this->actingAs($tenant)->get('/tenant/dashboard')->assertSee('The landlord suggests: Fri, Nov 27 · 4:00 PM')->assertSee('Accept this time');
+        $this->actingAs($tenant)->get('/tenant/applications')->assertSee('The landlord suggests: Fri, Nov 27 · 4:00 PM')->assertSee('Accept this time');
+        // My room lists it under Needs your attention, with a button to the application.
+        $this->actingAs($tenant)->get('/tenant/dashboard')->assertSee('The landlord suggests a viewing time')
+            ->assertSee('href="' . route('tenant.applications') . '#application-' . $app->application_id . '"', false);
 
         $this->actingAs($tenant)->post(route('tenant.applications.viewing.accept', $app->application_id))
             ->assertSessionHas('msg', 'Viewing confirmed: Fri, Nov 27 · 4:00 PM. The landlord was told.');
@@ -653,9 +656,11 @@ class ApplicationViewingTest extends TestCase
         $app = $this->app($tenant, $room);
         $this->actingAs($landlord)->post('/landlord/applications/verify', ['application_id' => $app->application_id, 'room_id' => $room->room_id]);
 
-        $this->actingAs($tenant)->get('/tenant/dashboard')
-            ->assertSee('Your application for Pine Loft 2 was verified')
-            ->assertSee('href="' . route('tenant.dashboard') . '#applications"', false);
+        // The notice is under the bell (loaded as JSON) and leads to the Applications page.
+        $this->actingAs($tenant)->getJson(route('notices.index'))->assertJsonPath('items.0.title', 'Your application for Pine Loft 2 was verified');
+        $notice = $tenant->notifications()->firstOrFail();
+        $this->assertSame(route('tenant.applications') . '#application-' . $app->application_id, $notice->data['url']);
+        $this->get(route('notices.open', $notice->id))->assertRedirect(route('tenant.applications') . '#application-' . $app->application_id);
     }
 
     /** QA: list values (field[]=...) in the new forms get a plain error, never a server error. */
