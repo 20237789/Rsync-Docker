@@ -115,7 +115,11 @@ Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])->name
 
 // Tenant dashboard (tenant_dashboard.php)
 Route::middleware('role:tenant')->group(function () {
-    Route::get('/tenant/dashboard', [TenantDashboardController::class, 'index'])->name('tenant.dashboard');   // tenant_dashboard.php
+    Route::get('/tenant/dashboard', [TenantDashboardController::class, 'index'])->name('tenant.dashboard');   // tenant_dashboard.php: My room
+    // New: the tenant's own pages (top tabs Payments, Repairs, Applications).
+    Route::get('/tenant/payments', [TenantDashboardController::class, 'payments'])->name('tenant.payments');
+    Route::get('/tenant/repairs', [TenantDashboardController::class, 'repairs'])->name('tenant.repairs');
+    Route::get('/tenant/applications', [TenantDashboardController::class, 'applications'])->name('tenant.applications');
 
     // New: tenant forms (need a verified email).
     Route::middleware('verified')->group(function () {

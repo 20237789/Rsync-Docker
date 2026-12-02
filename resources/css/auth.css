@@ -57,7 +57,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--ink);min-
 
 /* ---------- login.php ----------
    Left: the picture (public/brand/login.jpg if present) with a headline and three spots written on it.
-   Right: the form straight on the page background (no card), one 400px column, centred. */
+   Right: the form in a white card with a soft border (logo and "Back to home" in its top row),
+   centred up and down on the beige side. The card rules are at the end of this section. */
 .page-login .left{flex:1.45;}
 .page-login .left::after{display:none;}
 .page-login .right{padding:28px 6vw;align-items:stretch;}
@@ -139,6 +140,22 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--ink);min-
 }
 @media(max-width:860px) and (min-width:500px){.page-login .photo-poster{max-width:400px;margin:0 auto;}}
 .page-login .left{background-image:url('https://images.unsplash.com/photo-1505691938895-1758d7feb511?auto=format&w=1600&q=80');}
+
+/* Login card: white, 1px soft border, 20px corners, light shadow. Wrong-password and lockout boxes sit inside it.
+   Phones: the card fills the width with a 16px beige edge; the headline and numbers follow under it. */
+.page-login .right{align-items:center;padding:32px 4vw;}
+.page-login .signin{max-width:460px;min-height:0;background:#fff;border:1px solid rgba(0,0,0,.10);border-radius:20px;padding:20px 36px 32px;box-shadow:0 8px 30px rgba(0,0,0,.06);}
+.page-login .signin-top{padding-bottom:16px;border-bottom:1px solid rgba(0,0,0,.08);}
+.page-login .signin-form{margin:0;padding:28px 0 0;}
+.page-login .signin-form .foot{margin-top:16px;}
+@media(max-width:860px){
+    .page-login .right{padding:16px 16px 0;}
+    .page-login .signin{padding:12px 20px 24px;border-radius:18px;margin:0 auto;}
+    .page-login .signin-top{padding-bottom:12px;}
+    .page-login .signin-form{padding-top:22px;}
+    .page-login .photo-poster{border-top:0;}
+}
+@media(max-width:360px){.page-login .signin{padding-left:16px;padding-right:16px;}}
 
 /* registration.php */
 .page-register .left{background-image:url('https://media.architecturaldigest.com/photos/63345d8c5e811ad45ceaace4/16:9/w_1600%2Cc_limit/Sleeping%2520Porch_Boggy%2520Slough_Sandersarchitecture.jpg');}

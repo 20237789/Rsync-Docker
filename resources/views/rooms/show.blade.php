@@ -16,7 +16,7 @@
 @section('body_attrs')
 data-images='@json($images->map(fn ($img) => \App\Support\RoomPhotos::url($img->filename))->values())'
 data-apply-url="{{ route('rooms.apply') }}"
-data-dashboard-url="{{ route('tenant.dashboard') }}"
+data-applications-url="{{ route('tenant.applications') }}"
 @endsection
 
 @section('content')

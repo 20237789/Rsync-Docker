@@ -2,38 +2,130 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ApplicationMessage;
 use App\Models\MaintenanceRequest;
 use App\Models\Payment;
 use App\Models\RoomApplication;
 use App\Models\RoomImage;
 use App\Models\Tenancy;
+use App\Models\User;
+use App\Support\MessageThread;
+use App\Support\TenantAttention;
+use App\Support\ViewingTime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\View\View;
 
 /**
  * Replaces tenant_dashboard.php. Only tenants get here (route uses the 'role:tenant' check).
+ * Four pages under the shared top bar: My room (index), Payments, Repairs and Applications.
+ * The forms post to TenantRequestController / TenantApplicationController and come back to their page.
  */
 class TenantDashboardController extends Controller
 {
-    public function index(Request $request)
+    /** GET /tenant/dashboard — My room: the room card and "Needs your attention". */
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        $bookings = $this->loadBookings($user);
+        $applications = $this->loadApplications($user);
+        $archivedApps = $this->archivedApps($user, $applications);
+        $maintenance = $this->loadMaintenance($user);
+        $payments = $this->loadPayments($user);
+        $today = now('Asia/Manila');
+
+        return view('tenant.dashboard', $this->flash($request) + [
+            'bookings' => $bookings,
+            'applications' => $applications,
+            'archivedApps' => $archivedApps,
+            'attention' => TenantAttention::items($bookings, $payments, $maintenance, $applications, $archivedApps, $today),
+            // Unread messages from the landlord per contract ("1 new" on Message landlord).
+            'unreadTenancy' => MessageThread::unreadCounts($user, $bookings->pluck('tenant_id'), asLandlord: false, kind: MessageThread::TENANCY),
+        ]);
+    }
+
+    /** GET /tenant/payments — record a payment, and the list of payments. */
+    public function payments(Request $request): View
+    {
+        $user = $request->user();
+        $bookings = $this->loadBookings($user);
+        $payments = $this->loadPayments($user);
+        $first = $bookings->first();
+
+        return view('tenant.payments', $this->flash($request) + [
+            'bookings' => $bookings,
+            'payments' => $payments,
+            'nextDue' => $first ? TenantAttention::nextDue($first, now('Asia/Manila')) : null,
+            'paidTotal' => (float) $payments->where('status', 'Verified')->sum('amount'),
+            'waitingTotal' => (float) $payments->where('status', 'Pending')->sum('amount'),
+        ]);
+    }
+
+    /** GET /tenant/repairs — ask for a repair, and the requests with the landlord's replies. */
+    public function repairs(Request $request): View
     {
         $user = $request->user();
 
-        // "Your Applied Rooms": the tenant's Active rentals, oldest start first (same query as before).
-        $bookings = Tenancy::with(['room' => fn ($q) => $q->withListingInfo(), 'room.owner:user_id,name'])
+        return view('tenant.repairs', $this->flash($request) + [
+            'bookings' => $this->loadBookings($user),
+            'maintenance' => $this->loadMaintenance($user),
+        ]);
+    }
+
+    /** GET /tenant/applications — every application, the viewing time, cancel, and messages. */
+    public function applications(Request $request): View
+    {
+        $user = $request->user();
+        $applications = $this->loadApplications($user);
+        $archivedApps = $this->archivedApps($user, $applications);
+
+        // Closed applications keep a "Read messages" button only when there is something to read.
+        $closedIds = $applications->filter(fn ($a) => ! $a->isActive() || in_array((int) $a->application_id, $archivedApps, true))->pluck('application_id');
+        $withMessages = $closedIds->isEmpty() ? [] : ApplicationMessage::whereIn('application_id', $closedIds)
+            ->distinct()->pluck('application_id')->map(fn ($id) => (int) $id)->all();
+
+        return view('tenant.applications', $this->flash($request) + [
+            'applications' => $applications,
+            'archivedApps' => $archivedApps,
+            'withMessages' => $withMessages,
+            // Unread messages from the landlord, per application ("2 new" on Message landlord).
+            'unreadMessages' => MessageThread::unreadCounts($user, $applications->pluck('application_id'), asLandlord: false),
+            'slots' => ViewingTime::slots(),
+            'viewingReopen' => $request->session()->get('viewing_reopen'),   // a time that was refused: open its window again
+        ]);
+    }
+
+    /** POST /tenant/notifications/read — mark every notice as read (kept for old pages; the bell uses /notices/read). */
+    public function markNotificationsRead(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        return redirect()->route('tenant.dashboard')->with('msg', 'All notifications were marked as read.');
+    }
+
+    /** The tenant's Active rentals, oldest start first (same query as before). */
+    private function loadBookings(User $user): Collection
+    {
+        return Tenancy::with(['room' => fn ($q) => $q->withListingInfo(), 'room.owner:user_id,name'])
             ->where('user_id', $user->user_id)
             ->where('status', 'Active')
             ->orderBy('start_date')
             ->orderBy('tenant_id')
             ->get();
+    }
 
-        // "Your Applications": newest first, with the room's name, price, description and cover photo
-        // (oopPHP::get_tenant_applications()).
-        $applications = RoomApplication::query()
+    /**
+     * The tenant's applications, newest first, with the room's name, price, description and cover photo
+     * (oopPHP::get_tenant_applications()).
+     */
+    private function loadApplications(User $user): Collection
+    {
+        return RoomApplication::query()
             ->join('rooms', 'rooms.room_id', '=', 'applications.room_id')
             ->where('applications.user_id', $user->user_id)
             ->select('applications.*', 'rooms.room_name', 'rooms.price', 'rooms.description', 'rooms.address')
-            ->addSelect(['landlord_name' => \App\Models\User::select('name')->whereColumn('users.user_id', 'rooms.owner_id')->limit(1)])   // for Message landlord
+            ->addSelect(['landlord_name' => User::select('name')->whereColumn('users.user_id', 'rooms.owner_id')->limit(1)])   // for Message landlord
             ->addSelect(['cover_image' => RoomImage::select('filename')
                 ->whereColumn('room_images.room_id', 'rooms.room_id')
                 ->orderBy('sort_order')
@@ -42,71 +134,39 @@ class TenantDashboardController extends Controller
             ->orderByDesc('applications.applied_at')
             ->orderByDesc('applications.application_id')
             ->get();
+    }
 
-        // Same one-time message as $_SESSION['msg'] ("err:..." = red).
-        $msg = $request->session()->pull('msg');
-        $isErr = $msg && str_starts_with($msg, 'err:');
+    /** Applications that became a contract: no viewing or cancelling any more, their messages are only to read. */
+    private function archivedApps(User $user, Collection $applications): array
+    {
+        return $applications->isEmpty() ? []
+            : MessageThread::archivedApplicationIds($applications,
+                Tenancy::where('user_id', $user->user_id)->get(['tenant_id', 'user_id', 'room_id', 'application_id']));
+    }
 
-        // New: the tenant's own maintenance requests and payments.
-        $maintenance = MaintenanceRequest::with('room:room_id,room_name')
+    private function loadMaintenance(User $user): Collection
+    {
+        return MaintenanceRequest::with(['room:room_id,room_name,owner_id', 'room.owner:user_id,name'])
             ->where('tenant_id', $user->user_id)
             ->orderByDesc('submitted_at')
             ->orderByDesc('request_id')
             ->get();
-        $payments = Payment::where('user_id', $user->user_id)
+    }
+
+    private function loadPayments(User $user): Collection
+    {
+        return Payment::where('user_id', $user->user_id)
             ->orderByDesc('date')
             ->orderByDesc('payment_id')
             ->get();
-
-        // Notices (new / changed contract), newest first. Read ones stay listed, so the tenant can look back.
-        // The box shows 3 at a time with Newer / Older buttons; the 30 newest are kept on the page.
-        $notifications = $user->notifications()->latest()->limit(30)->get();
-        $unreadCount = $user->unreadNotifications()->count();
-
-        // Small summaries for the dashboard: when rent is due next, and what has been paid.
-        $today = now('Asia/Manila');
-        $nextDue = $bookings->first()?->nextRentDue($today);
-        $paidTotal = (float) $payments->where('status', 'Verified')->sum('amount');
-        $waitingTotal = (float) $payments->where('status', 'Pending')->sum('amount');
-
-        // Unread messages from the landlord, per application ("2 new" on Message landlord) and per contract (My room).
-        $unreadMessages = \App\Support\MessageThread::unreadCounts($user, $applications->pluck('application_id'), asLandlord: false);
-        $unreadTenancy = \App\Support\MessageThread::unreadCounts($user, $bookings->pluck('tenant_id'), asLandlord: false, kind: \App\Support\MessageThread::TENANCY);
-        // Applications that became a contract: their conversation is read-only now ("Read messages").
-        $archivedApps = $applications->isEmpty() ? []
-            : \App\Support\MessageThread::archivedApplicationIds($applications,
-                Tenancy::where('user_id', $user->user_id)->get(['tenant_id', 'user_id', 'room_id', 'application_id']));
-        // Closed applications keep a "Read messages" button only when there is something to read.
-        $closedIds = $applications->filter(fn ($a) => ! $a->isActive() || in_array((int) $a->application_id, $archivedApps, true))->pluck('application_id');
-        $withMessages = $closedIds->isEmpty() ? [] : \App\Models\ApplicationMessage::whereIn('application_id', $closedIds)
-            ->distinct()->pluck('application_id')->map(fn ($id) => (int) $id)->all();
-
-        return view('tenant.dashboard', [
-            'unreadMessages' => $unreadMessages,
-            'unreadTenancy' => $unreadTenancy,
-            'archivedApps' => $archivedApps,
-            'withMessages' => $withMessages,
-            'notifications' => $notifications,
-            'unreadCount' => $unreadCount,
-            'nextDue' => $nextDue,
-            'paidTotal' => $paidTotal,
-            'waitingTotal' => $waitingTotal,
-            'bookings' => $bookings,
-            'applications' => $applications,
-            'maintenance' => $maintenance,
-            'payments' => $payments,
-            'msg' => $isErr ? substr($msg, 4) : $msg,
-            'isErr' => $isErr,
-            'slots' => \App\Support\ViewingTime::slots(),
-            'viewingReopen' => $request->session()->get('viewing_reopen'),   // a time that was refused: open its window again
-        ]);
     }
 
-    /** POST /tenant/notifications/read — "Mark all as read" in the Notifications box. */
-    public function markNotificationsRead(Request $request): RedirectResponse
+    /** The one-time message, like $_SESSION['msg'] ("err:..." = red). */
+    private function flash(Request $request): array
     {
-        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+        $msg = $request->session()->pull('msg');
+        $isErr = $msg && str_starts_with($msg, 'err:');
 
-        return redirect()->route('tenant.dashboard')->with('msg', 'All notifications were marked as read.');
+        return ['msg' => $isErr ? substr($msg, 4) : $msg, 'isErr' => (bool) $isErr];
     }
 }

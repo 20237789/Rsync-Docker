@@ -18,14 +18,15 @@ export default defineConfig({
                 'resources/css/room-detail.css', // RSYNC one-room page
                 'resources/js/room-detail.js',
                 'resources/css/tenant-dashboard.css', // RSYNC tenant dashboard
-                'resources/js/tenant-dashboard.js', // RSYNC tenant dashboard sections + menu
+                'resources/js/tenant-dashboard.js', // RSYNC tenant pages: My room, Payments, Repairs, Applications
                 'resources/css/landlord-dashboard.css', // RSYNC landlord dashboard
                 'resources/js/landlord-dashboard.js',
                 'resources/css/maintenance.css',  // RSYNC maintenance page
                 'resources/css/admin.css',        // RSYNC admin pages
                 'resources/js/admin-dashboard.js',
                 'resources/js/admin-tenants.js',
-                'resources/css/account.css',   
+                'resources/css/account.css',   // RSYNC Account page (tabs)
+                'resources/js/account.js',     // RSYNC Account page: tabs + file buttons
                 'resources/css/contract.css',  // RSYNC printable rental agreement
                 'resources/css/info.css',      // RSYNC How it works page (top bar + steps)
                 'resources/js/public-nav.js',  // RSYNC top bar on pages without their own script
