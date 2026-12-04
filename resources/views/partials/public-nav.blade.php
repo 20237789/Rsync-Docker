@@ -3,7 +3,7 @@
     behaviour (account menu, phone Menu): resources/js/public-nav.js. Links: App\Support\PublicNav.
     Desktop: a row of tabs (icon above the word). Phones: the same tabs at the bottom, plus "Menu" for the rest.
     Optional: $skipTo = id of the page's main content (adds a "Skip to ..." link, the first Tab stop), $skipLabel.
-    Landlords, sublessors and tenants also get the Notices bell after the account button (partials/notice-bell).
+    Landlords and sublessors also get the Notices bell after the account button (partials/notice-bell).
 --}}
 @php
     $user = auth()->user();
@@ -41,7 +41,7 @@
                         <a href="{{ route('logout') }}"><i class="bx bx-log-out" aria-hidden="true"></i>Log out</a>
                     </div>
                 </div>
-                @if (in_array($nav['role'], ['landlord', 'tenant'], true))
+                @if ($nav['role'] === 'landlord')
                     @include('partials.notice-bell', ['user' => $user])
                 @endif
                 <a class="pn-phone-ava" href="{{ route('account') }}" aria-label="Account">@include('partials.avatar', ['u' => $user, 'size' => 40])</a>

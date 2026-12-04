@@ -7,7 +7,7 @@ use App\Models\User;
 /**
  * The links of the top bar on the public pages (partials/public-nav): plain words, each with an icon.
  * Desktop shows "main" as a row of tabs; phones show "tabs" at the bottom plus a Menu with "list".
- * Logged-in users see their own pages (tenants and landlords: their dashboards use this bar too).
+ * Logged-in users see their own pages; the dashboards keep their own menus.
  */
 class PublicNav
 {
@@ -29,16 +29,16 @@ class PublicNav
         $link = fn (string $key) => self::link($key);
         $keys = match ($role) {
             'tenant' => [
-                'main' => ['t_room', 't_pay', 't_rep', 't_app', 'rooms'],
+                'main' => ['rooms', 't_room', 't_pay', 't_rep'],
                 'tabs' => ['t_room', 't_pay', 't_rep'],
-                'extra' => [],
+                'extra' => ['t_app'],
                 'list' => [['t_room', 't_pay', 't_rep', 't_app'], ['rooms', 'account']],
             ],
             'landlord' => [
-                'main' => ['l_rooms', 'l_apps', 'l_ten', 'l_rep'],
-                'tabs' => ['l_rooms', 'l_apps', 'l_ten'],
-                'extra' => ['l_con'],
-                'list' => [['l_rooms', 'l_apps', 'l_ten', 'l_rep', 'l_con'], ['home', 'account']],
+                'main' => ['l_rooms', 'l_apps', 'l_ten', 'l_rep', 'l_con'],
+                'tabs' => ['l_rooms', 'l_apps', 'l_ten', 'l_con'],
+                'extra' => ['l_tpl'],
+                'list' => [['l_rooms', 'l_apps', 'l_ten', 'l_rep', 'l_con'], ['l_tpl', 'home', 'account']],
             ],
             'admin' => [
                 'main' => ['a_dash', 'a_ver', 'a_ten', 'a_fin', 'a_rep'],
@@ -73,16 +73,17 @@ class PublicNav
             'landlords' => ['For landlords', route('home') . '#plans', 'bx-building-house', null, false],
             'login' => ['Log in', route('login'), 'bx-log-in', null, false],
             'account' => ['Account', route('account'), 'bx-user', null, request()->routeIs('account')],
-            // Tenant pages: My room (the dashboard), Payments, Repairs, Applications.
-            't_room' => ['My room', route('tenant.dashboard'), 'bx-door-open', null, request()->routeIs('tenant.dashboard')],
-            't_pay' => ['Payments', route('tenant.payments'), 'bx-wallet', null, request()->routeIs('tenant.payments')],
-            't_rep' => ['Repairs', route('tenant.repairs'), 'bx-wrench', null, request()->routeIs('tenant.repairs')],
-            't_app' => ['Applications', route('tenant.applications'), 'bx-file', null, request()->routeIs('tenant.applications')],
+            // Tenant dashboard: one page, sections chosen by the #hash (tenant-dashboard.js).
+            't_room' => ['My room', route('tenant.dashboard') . '#overview', 'bx-door-open', null, false],
+            't_pay' => ['Payments', route('tenant.dashboard') . '#payments', 'bx-wallet', null, false],
+            't_rep' => ['Repairs', route('tenant.dashboard') . '#maintenance', 'bx-wrench', null, false],
+            't_app' => ['Applications', route('tenant.dashboard') . '#applications', 'bx-file', null, false],
             'l_rooms' => ['My rooms', route('landlord.dashboard'), 'bx-door-open', null, request()->routeIs('landlord.dashboard')],
             'l_apps' => ['Applicants', route('landlord.applicants'), 'bx-user-check', null, request()->routeIs('landlord.applicants')],
             'l_ten' => ['Tenants', route('landlord.tenants'), 'bx-group', null, request()->routeIs('landlord.tenants')],
             'l_rep' => ['Repairs', route('landlord.maintenance'), 'bx-wrench', null, request()->routeIs('landlord.maintenance')],
-            'l_con' => ['Rental contract', route('landlord.contract'), 'bx-file', null, request()->routeIs('landlord.contract')],
+            'l_con' => ['Contracts', route('landlord.contracts'), 'bx-file', null, request()->routeIs('landlord.contracts')],
+            'l_tpl' => ['Contract format', route('landlord.contract'), 'bx-edit', null, request()->routeIs('landlord.contract', 'landlord.contract.preview')],
             'a_dash' => ['Overview', route('admin.dashboard'), 'bx-grid-alt', null, request()->routeIs('admin.dashboard')],
             'a_ver' => ['Verify users', route('admin.dashboard') . '#users', 'bx-user-check', null, false],
             'a_ten' => ['Tenants', route('admin.tenants'), 'bx-group', null, request()->routeIs('admin.tenants')],

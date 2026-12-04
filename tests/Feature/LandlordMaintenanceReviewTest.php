@@ -155,13 +155,10 @@ class LandlordMaintenanceReviewTest extends TestCase
 
         $this->actingAs($me)->post('/landlord/maintenance/status', ['request_id' => $req->request_id, 'status' => 'In Progress', 'landlord_note' => 'Plumber <comes> Monday']);
 
-        $this->actingAs($tenant)->get('/tenant/repairs')->assertOk()
-            ->assertSee('<p class="reply"><b>', false)
+        $this->actingAs($tenant)->get('/tenant/dashboard')->assertOk()
+            ->assertSee("Landlord's reply:", false)
             ->assertSee('Plumber &lt;comes&gt; Monday', false)
-            ->assertSee('<span class="chip prog">In progress</span>', false);
-        // My room: the repair is in progress, with the reply, and a button to it.
-        $this->get('/tenant/dashboard')->assertSee('Your repair is in progress')->assertSee('Plumber &lt;comes&gt; Monday', false)
-            ->assertSee('href="' . route('tenant.repairs') . '#repair-' . $req->request_id . '"', false);
+            ->assertSee('In Progress');
     }
 
     public function test_admin_can_still_update(): void

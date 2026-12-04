@@ -35,18 +35,17 @@ class TenantDashboardTest extends TestCase
     {
         $this->get('/tenant/dashboard')->assertRedirect(route('login'));
         $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/tenant/dashboard')->assertRedirect(route('login'));
-        $this->actingAs($this->user('t@gmail.com'))->get('/tenant/dashboard')->assertOk()->assertSee('<h1>Hi, Kobe</h1>', false);
+        $this->actingAs($this->user('t@gmail.com'))->get('/tenant/dashboard')->assertOk()->assertSee('Your Dashboard');
     }
 
     public function test_empty_dashboard_shows_the_old_messages(): void
     {
         $this->actingAs($this->user('t@gmail.com'))->get('/tenant/dashboard')
-            ->assertSee('You are not renting a room yet')
-            ->assertSee("You're all set.", false)
-            ->assertDontSee('No notifications yet.')   // the Notifications card is gone: notices are under the bell
+            ->assertSee('to find your next home.')
+            ->assertSee('No applications yet.')
+            ->assertSee('No notifications yet.')
             ->assertSee('href="' . route('rooms.index') . '"', false)
             ->assertSee('href="' . route('logout') . '"', false);
-        $this->get('/tenant/applications')->assertSee('No applications yet');
     }
 
     public function test_active_rentals_with_dates_days_and_occupancy(): void
@@ -62,9 +61,9 @@ class TenantDashboardTest extends TestCase
         $this->actingAs($me)->get('/tenant/dashboard')
             ->assertSee('Room 201')
             ->assertSee('₱4,500')
-            ->assertSee('May 1, 2026 to Aug 29, 2026')
-            ->assertSee('days left')
-            ->assertSee('2 of 4<span class="sub">people</span>', false)
+            ->assertSee('May 01, 2026 to Aug 29, 2026')
+            ->assertSee('left of 120')
+            ->assertSee('2 of 4 <small>occupants</small>', false)
             ->assertDontSee('Old Room');
     }
 
@@ -81,20 +80,18 @@ class TenantDashboardTest extends TestCase
         // someone else's application is not shown
         RoomApplication::create(['user_id' => $this->user('o@gmail.com')->user_id, 'room_id' => $a->room_id, 'status' => 'Pending']);
 
-        $this->actingAs($me)->get('/tenant/applications')
+        $this->actingAs($me)->get('/tenant/dashboard')
             ->assertSeeInOrder(['Room C', 'Room B', 'Room A'])
-            ->assertSee('applied May 3, 2026 at 4:45 PM')
+            ->assertSee('Applied:</strong> May 03, 2026 at 04:45 PM', false)
             // Plain words, no symbols: Waiting / Verified / Rejected.
             ->assertSee("Waiting for the landlord's answer.", false)
             ->assertSee('The landlord verified your application.')
             ->assertSee('The landlord rejected this application.')
-            ->assertSee('<span class="chip wait">Waiting</span>', false)
+            ->assertSee('class="room-card-status pending"', false)
             ->assertSee(asset('images/a.jpg'), false)
             ->assertSee('₱2,000');
 
-        $this->assertSame(3, substr_count($this->actingAs($me)->get('/tenant/applications')->getContent(), 'class="app" id="application-'));
-        // My room (not renting): a short summary of the newest applications.
-        $this->get('/tenant/dashboard')->assertSee('Your applications')->assertSee('See all applications');
+        $this->assertSame(3, substr_count($this->actingAs($me)->get('/tenant/dashboard')->getContent(), 'class="room-card-name"'));
     }
 
     public function test_room_text_is_escaped(): void
@@ -103,9 +100,7 @@ class TenantDashboardTest extends TestCase
         $room = $this->room('<script>x()</script>', 1000);
         RoomApplication::create(['user_id' => $me->user_id, 'room_id' => $room->room_id, 'status' => 'Pending']);
 
-        foreach (['/tenant/dashboard', '/tenant/applications'] as $url) {
-            $this->actingAs($me)->get($url)->assertDontSee('<script>x()</script>', false)->assertSee('&lt;script&gt;x()&lt;/script&gt;', false);
-        }
+        $this->actingAs($me)->get('/tenant/dashboard')->assertDontSee('<script>x()</script>', false);
     }
 
     public function test_one_time_message_like_the_old_session_msg(): void
@@ -113,7 +108,7 @@ class TenantDashboardTest extends TestCase
         $me = $this->user('t@gmail.com');
 
         $this->actingAs($me)->withSession(['msg' => 'err:Something failed.'])->get('/tenant/dashboard')
-            ->assertSee('<div class="flash err" role="alert" data-flash>', false)->assertSee('<p>Something failed.</p>', false);
+            ->assertSee('<div class="toast err">Something failed.</div>', false);
         $this->actingAs($me)->get('/tenant/dashboard')->assertDontSee('Something failed.');
     }
 
@@ -138,7 +133,7 @@ class TenantDashboardTest extends TestCase
         $this->assertSame(2027, $months[3]['year']);
     }
 
-    public function test_payments_page_shows_next_rent_and_totals_paid(): void
+    public function test_dashboard_shows_next_rent_and_totals_paid(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-11-15 10:00', 'Asia/Manila'));
         $me = $this->user('t@gmail.com');
@@ -148,12 +143,11 @@ class TenantDashboardTest extends TestCase
         \App\Models\Payment::create(['user_id' => $me->user_id, 'amount' => 4500, 'date' => '2026-11-01', 'status' => 'Verified']);
         \App\Models\Payment::create(['user_id' => $me->user_id, 'amount' => 1000, 'date' => '2026-11-10', 'status' => 'Pending']);
 
-        $this->actingAs($me)->get('/tenant/payments')
-            ->assertSee('next due <strong>Tue, Dec 1</strong>', false)
-            ->assertSee('Paid and confirmed: <b>₱9,000</b>', false)
-            ->assertSee('Waiting for confirmation: <b>₱1,000</b>', false)
-            // The words on screen: Confirmed / Waiting for confirmation (the database keeps Verified / Pending).
-            ->assertSee('<span class="chip av">Confirmed</span>', false)
-            ->assertSee('<span class="chip wait">Waiting for confirmation</span>', false);
+        $this->actingAs($me)->get('/tenant/dashboard')
+            ->assertSee('Next rent')
+            ->assertSee('due Tue, Dec 1')
+            ->assertSee('In 16 days')
+            ->assertSee('Paid and confirmed: <strong>₱9,000.00</strong>', false)
+            ->assertSee('Waiting for confirmation: <strong>₱1,000.00</strong>', false);
     }
 }

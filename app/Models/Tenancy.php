@@ -34,10 +34,16 @@ class Tenancy extends Model
         'utilities_note',
         'terms',
         'house_rules',
+        'repair_terms',
         'terms_updated_at',
         // The tenant's "I agree" (empty = not accepted yet, or changed by the landlord since).
         'accepted_at',
         'accepted_ip',
+        'terminated_by',
+        'termination_reason',
+        'terminated_at',
+        'tenant_termination_confirmed_at',
+        'landlord_termination_confirmed_at',
     ];
 
     /** Choices for "Update Tenant Status" (admin Tenants page, from tenants.php). */
@@ -56,8 +62,12 @@ class Tenancy extends Model
             'advance_months' => 'integer',
             'terms' => 'array',
             'house_rules' => 'array',
+            'repair_terms' => 'array',
             'terms_updated_at' => 'datetime',
             'accepted_at' => 'datetime',
+            'terminated_at' => 'datetime',
+            'tenant_termination_confirmed_at' => 'datetime',
+            'landlord_termination_confirmed_at' => 'datetime',
         ];
     }
 
@@ -169,7 +179,7 @@ class Tenancy extends Model
     /** True when this contract has its own saved copy of the terms (contracts made before that feature don't). */
     public function hasSnapshot(): bool
     {
-        return $this->terms !== null || $this->house_rules !== null || $this->repairs_policy !== null;
+        return $this->terms !== null || $this->house_rules !== null || $this->repairs_policy !== null || $this->repair_terms !== null;
     }
 
     /**
@@ -188,6 +198,7 @@ class Tenancy extends Model
                 'utilities_note' => $this->utilities_note,
                 'terms' => $this->terms ?? [],
                 'house_rules' => $this->house_rules ?? [],
+                'repair_terms' => $this->repair_terms ?? ContractDefaults::REPAIR_TERMS,
             ];
         } else {
             $terms = ContractTemplate::termsFor($this->room?->owner);

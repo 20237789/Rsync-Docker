@@ -29,7 +29,7 @@
         </div>
         <div class="tbl-wrap">
             <table>
-                <thead><tr><th>Request ID</th><th>Tenant Name</th><th>Room</th><th>Description</th><th>Request Date</th><th>Status</th><th>Action</th></tr></thead>
+                <thead><tr><th>Request ID</th><th>Tenant Name</th><th>Room</th><th>Description</th><th>Severity</th><th>Request Date</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                 @forelse ($requests as $req)
                     <tr>
@@ -39,7 +39,17 @@
                         <td>
                             {{ $req->description }}
                             @if ($req->landlord_note)<div class="card-sub">Landlord: {{ $req->landlord_note }}</div>@endif
+                            @if ($req->images->isNotEmpty())
+                                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+                                    @foreach ($req->images as $photo)
+                                        <a href="{{ route('maintenance.images.show', $photo->image_id) }}" target="_blank" rel="noopener">
+                                            <img src="{{ route('maintenance.images.show', $photo->image_id) }}" alt="Repair photo for {{ $code($req->request_id) }}" loading="lazy" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid #ddd;">
+                                        </a>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
+                        <td><strong>{{ $req->severity ?? 'Medium' }}</strong></td>
                         <td>{{ $req->submitted_at?->format('Y-m-d') ?? '—' }}</td>
                         <td><span class="badge badge-{{ \Illuminate\Support\Str::slug($req->status) }}">{{ $req->status }}</span></td>
                         <td>
@@ -64,7 +74,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="muted">No maintenance requests yet.</td></tr>
+                    <tr><td colspan="8" class="muted">No maintenance requests yet.</td></tr>
                 @endforelse
                 </tbody>
             </table>

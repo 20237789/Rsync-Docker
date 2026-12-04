@@ -22,7 +22,7 @@
 
     <div class="split2">
         @if ($first)
-            <form class="card form-card" id="repair-form" method="POST" action="{{ route('tenant.maintenance.store') }}" aria-labelledby="rf-h" tabindex="-1">
+            <form class="card form-card" id="repair-form" method="POST" enctype="multipart/form-data" action="{{ route('tenant.maintenance.store') }}" aria-labelledby="rf-h" tabindex="-1">
                 @csrf
                 <h2 id="rf-h">Ask for a repair</h2>
                 <div class="field">
@@ -43,6 +43,11 @@
                     <label for="m-desc">What needs fixing?</label>
                     <textarea id="m-desc" name="description" rows="4" maxlength="1000" required placeholder="For example: the light in the hallway does not turn on">{{ old('description') }}</textarea>
                 </div>
+                <div class="field">
+                    <label for="m-photos">Pictures (optional, up to 5)</label>
+                    <input id="m-photos" type="file" name="photos[]" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple>
+                    <small class="muted">JPG, PNG or WEBP. Maximum 5 MB per picture.</small>
+                </div>
                 <button type="submit" class="btn btn-dark">Send request</button>
             </form>
         @else
@@ -60,7 +65,7 @@
                     @foreach ($maintenance as $m)
                         <li id="repair-{{ $m->request_id }}">
                             <div class="req-top">
-                                <strong>{{ $m->description }}</strong>
+                                <strong>{{ $m->description }}</strong><span class="chip">{{ $m->severity ?? 'Routine' }}</span>
                                 <span class="chip {{ $chip[$m->status] ?? 'off' }}">{{ $word[$m->status] ?? $m->status }}</span>
                             </div>
                             @if ($bookings->count() > 1 || ! $first || $m->room_id != $first->room_id)
@@ -68,6 +73,15 @@
                             @endif
                             @if ($m->landlord_note)
                                 <p class="reply"><b>{{ $landlordFirst($m->room?->owner?->name) ?? "Landlord's reply" }}:</b> {{ $m->landlord_note }}</p>
+                            @endif
+                            @if ($m->images->isNotEmpty())
+                                <div class="repair-photos" style="display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;">
+                                    @foreach ($m->images as $photo)
+                                        <a href="{{ route('maintenance.images.show', $photo->image_id) }}" target="_blank" rel="noopener">
+                                            <img src="{{ route('maintenance.images.show', $photo->image_id) }}" alt="Photo attached to repair request" loading="lazy" style="width:88px;height:88px;object-fit:cover;border-radius:8px;">
+                                        </a>
+                                    @endforeach
+                                </div>
                             @endif
                             <span class="date">Sent {{ $m->submitted_at?->format('M j, Y') ?? 'earlier' }}@if ($m->status === 'Completed' && $m->resolved_at) · Done {{ $m->resolved_at->format('M j, Y') }}@endif</span>
                         </li>

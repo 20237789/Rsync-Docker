@@ -16,6 +16,7 @@ use App\Http\Controllers\LandlordContractController;
 use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LandlordTenantController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\MaintenanceImageController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NoticeController;
 use App\Http\Controllers\RoomApplicationController;
@@ -68,6 +69,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/account/permit/{id}', [AccountController::class, 'permit'])->whereNumber('id')->name('account.permit.show');   // owner or admin only
     Route::get('/account/documents/{id}/{type}', [AccountController::class, 'document'])->whereNumber('id')->where('type', '[a-z_]+')->name('account.documents.show');   // owner or admin only
     Route::get('/account/valid-id/{id}', [AccountController::class, 'validId'])->whereNumber('id')->name('account.valid-id.show');   // tenant, admin, their landlord
+    Route::get('/maintenance-images/{image}', [MaintenanceImageController::class, 'show'])->whereNumber('image')->name('maintenance.images.show');
 
     // Filling in your details needs a verified email first.
     Route::middleware('verified')->group(function () {
@@ -104,6 +106,9 @@ Route::middleware('auth')->prefix('notices')->name('notices.')->group(function (
 Route::get('/contracts/{tenancy}', [ContractController::class, 'show'])->middleware('auth')->whereNumber('tenancy')->name('contracts.show');
 // The tenant of the contract accepts it ("I agree"); checked again in the controller.
 Route::post('/contracts/{tenancy}/accept', [ContractController::class, 'accept'])->middleware(['role:tenant', 'verified', 'throttle:10,1'])->whereNumber('tenancy')->name('contracts.accept');
+// Either party may confirm termination from the contract view; the controller verifies the party.
+Route::post('/contracts/{tenancy}/termination-confirmation', [ContractController::class, 'confirmTermination'])
+    ->middleware(['auth', 'verified', 'throttle:10,1'])->whereNumber('tenancy')->name('contracts.termination.confirm');
 
 // Forgot password (forgot_password.php + the missing verify_otp step + new password)
 Route::get('/forgot-password', [ForgotPasswordController::class, 'showEmailForm'])->name('password.request');
@@ -115,11 +120,7 @@ Route::post('/reset-password', [ForgotPasswordController::class, 'reset'])->name
 
 // Tenant dashboard (tenant_dashboard.php)
 Route::middleware('role:tenant')->group(function () {
-    Route::get('/tenant/dashboard', [TenantDashboardController::class, 'index'])->name('tenant.dashboard');   // tenant_dashboard.php: My room
-    // New: the tenant's own pages (top tabs Payments, Repairs, Applications).
-    Route::get('/tenant/payments', [TenantDashboardController::class, 'payments'])->name('tenant.payments');
-    Route::get('/tenant/repairs', [TenantDashboardController::class, 'repairs'])->name('tenant.repairs');
-    Route::get('/tenant/applications', [TenantDashboardController::class, 'applications'])->name('tenant.applications');
+    Route::get('/tenant/dashboard', [TenantDashboardController::class, 'index'])->name('tenant.dashboard');   // tenant_dashboard.php
 
     // New: tenant forms (need a verified email).
     Route::middleware('verified')->group(function () {
@@ -140,6 +141,7 @@ Route::middleware('role:landlord,sublessor')->prefix('landlord')->name('landlord
     Route::get('/dashboard', [LandlordController::class, 'index'])->name('dashboard');
     Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance');   // maintenance.php
     Route::get('/tenants', [LandlordTenantController::class, 'page'])->name('tenants');   // new: my current tenants
+    Route::get('/contracts', [LandlordContractController::class, 'index'])->name('contracts');   // all current and previous rental contracts
     Route::get('/applicants', [LandlordTenantController::class, 'applicantsPage'])->name('applicants');   // new: everyone who applied to my rooms
     Route::get('/contract', [LandlordContractController::class, 'template'])->name('contract');   // new: my contract format
     Route::get('/contract/preview', [LandlordContractController::class, 'preview'])->name('contract.preview');
@@ -158,7 +160,6 @@ Route::middleware('role:landlord,sublessor')->prefix('landlord')->name('landlord
         Route::post('/contract', [LandlordContractController::class, 'saveTemplate'])->name('contract.save');
         Route::post('/contracts/{tenancy}/edit', [LandlordContractController::class, 'update'])->whereNumber('tenancy')->name('contracts.update');
         Route::post('/tenants/assign', [LandlordTenantController::class, 'assign'])->name('tenants.assign');
-        Route::post('/tenants/remove', [LandlordTenantController::class, 'remove'])->name('tenants.remove');
         Route::post('/applications/verify', [LandlordTenantController::class, 'verify'])->name('applications.verify');
         Route::post('/applications/reject', [LandlordTenantController::class, 'reject'])->name('applications.reject');
         // New: the viewing time an applicant asked for (confirm it, or pick another time).

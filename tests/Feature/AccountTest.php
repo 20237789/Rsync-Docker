@@ -40,7 +40,7 @@ class AccountTest extends TestCase
             $this->actingAs($this->user("u{$i}@gmail.com", $role))
                 ->get('/account')
                 ->assertOk()
-                ->assertSee('<h1>Account</h1>', false)
+                ->assertSee('My Account')
                 ->assertSee("u{$i}@gmail.com")
                 ->assertSee('Change password');
         }
@@ -197,7 +197,7 @@ class AccountTest extends TestCase
     public function test_dashboards_have_an_account_link(): void
     {
         $this->actingAs($this->user('t@gmail.com'))->get('/tenant/dashboard')
-            ->assertSeeInOrder(['Find a room', 'Account', 'Log out']);
+            ->assertSeeInOrder(['Account', 'Browse Rooms', 'Logout']);
         $this->actingAs($this->user('l@gmail.com', 'landlord'))->get('/landlord/dashboard')
             ->assertSeeInOrder(['Repairs', 'Account', 'Log out']);
     }

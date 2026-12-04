@@ -35,6 +35,7 @@ export default defineConfig({
                 'resources/css/landlord-tenants.css', // RSYNC landlord Tenants page (grouped by room)
                 'resources/js/landlord-tenants.js',
                 'resources/js/landlord-repairs.js',   // RSYNC landlord Repairs board
+                'resources/css/landlord-contracts.css',
                 
             ],
             refresh: true,

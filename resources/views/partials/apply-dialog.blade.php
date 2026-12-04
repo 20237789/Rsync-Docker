@@ -151,7 +151,7 @@
             <button type="submit" class="ad-btn ad-dark" data-ad-send>Send application</button>
         </div>
         <div class="ad-f" data-ad-done-foot hidden>
-            <a class="ad-btn ad-dark" data-ad-go href="{{ route('tenant.applications') }}">Go to my applications</a>
+            <a class="ad-btn ad-dark" data-ad-go href="{{ route('tenant.dashboard') }}#applications">Go to my applications</a>
         </div>
     </form>
     @endif

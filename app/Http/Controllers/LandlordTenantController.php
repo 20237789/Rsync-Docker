@@ -79,7 +79,7 @@ class LandlordTenantController extends Controller
         return view('landlord.tenants', [
             'groups' => $groups->filter(fn ($g) => $g->rows->isNotEmpty())->values(),
             'emptyRooms' => $groups->filter(fn ($g) => $g->rows->isEmpty())->map(fn ($g) => $g->room)->values(),
-            'tenantCount' => $tenancies->count(),
+            'tenantCount' => $tenancies->pluck('user_id')->unique()->count(),
             'endingSoon' => $groups->sum(fn ($g) => $g->rows->filter(fn ($r) => $r->stay['state'] === 'ending')->count()),
             'notAccepted' => $tenancies->reject(fn ($t) => $t->isAccepted())->count(),
             'msg' => $isErr ? substr($msg, 4) : $msg,
@@ -134,10 +134,9 @@ class LandlordTenantController extends Controller
                 return $this->error('End date must be after start date.');
             }
 
-            // Business rule: a tenant rents one room at a time (checked after the old checks, inside the lock).
-            if ($existing = $tenant->activeTenancy()) {
-                $where = $existing->room_id === $room->room_id ? 'this room' : ($existing->room?->room_name ?? 'another room');
-                return $this->error("{$tenant->name} already has a room ({$where}). Remove them there first.");
+            // A tenant may hold multiple contracts, but cannot be assigned twice to the same room.
+            if (Tenancy::where('user_id', $tenant->user_id)->where('room_id', $room->room_id)->where('status', 'Active')->exists()) {
+                return $this->error("{$tenant->name} already has an active contract for this room.");
             }
 
             // The contract keeps its own copy of today's rent and the landlord's terms,
@@ -169,21 +168,26 @@ class LandlordTenantController extends Controller
         return response()->json(['status' => 'success']);
     }
 
-    /** POST /landlord/tenants/remove — the tenant "Left": end date becomes today if it was later. */
+    /** POST /landlord/tenants/remove — landlord terminates this specific contract. */
     public function remove(Request $request): JsonResponse
     {
-        $tenancy = Tenancy::whereKey((int) $request->input('tenant_id'))->first();
+        $tenancy = Tenancy::whereKey((int) $request->input('tenant_id'))->where('status', 'Active')->first();
         if (! $tenancy || ! $this->ownRoom($request, $tenancy->room_id)) {
             return $this->error('Tenant not found');
         }
 
         $today = now()->startOfDay();
-        $tenancy->update([
+        $validated = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+        $reason = trim((string) ($validated['reason'] ?? 'Terminated by landlord'));
+        $tenancy->forceFill([
             'status' => 'Left',
-            'end_date' => $tenancy->end_date->lessThan($today) ? $tenancy->end_date : $today,
-        ]);
+            'end_date' => $tenancy->end_date && $tenancy->end_date->lessThan($today) ? $tenancy->end_date : $today,
+            'terminated_by' => 'landlord',
+            'termination_reason' => $reason !== '' ? mb_substr($reason, 0, 1000) : 'Terminated by landlord',
+            'terminated_at' => now(),
+        ])->save();
 
-        // Same rule as before: any tenant left → Occupied, nobody left → Available.
+        // Keep the room occupied while any active tenancy remains.
         $remaining = Tenancy::where('room_id', $tenancy->room_id)->where('status', 'Active')->count();
         Room::whereKey($tenancy->room_id)->update(['status' => $remaining > 0 ? 'Occupied' : 'Available']);
         RoomFilters::forgetListed();   // a mass update fires no model events
@@ -237,7 +241,7 @@ class LandlordTenantController extends Controller
         $roomFull = $room->activeTenancies()->count() >= max(1, (int) $room->max_occupants);
         $housed = Tenancy::where('status', 'Active')
             ->whereIn('user_id', $apps->pluck('user_id')->unique())
-            ->pluck('room_id', 'user_id');   // user_id => room they rent now
+            ->get(['user_id', 'room_id'])->groupBy('user_id');
 
         $unread = MessageThread::unreadCounts($request->user(), $apps->pluck('application_id'), asLandlord: true);
 
@@ -281,7 +285,7 @@ class LandlordTenantController extends Controller
             ->pluck('n', 'room_id');
         $housed = Tenancy::where('status', 'Active')
             ->whereIn('user_id', $apps->pluck('user_id')->unique())
-            ->pluck('room_id', 'user_id');
+            ->get(['user_id', 'room_id'])->groupBy('user_id');
 
         $unread = MessageThread::unreadCounts($request->user(), $apps->pluck('application_id'), asLandlord: true);
 
@@ -415,8 +419,8 @@ class LandlordTenantController extends Controller
         if ($a->status !== 'Verified') {
             return null;
         }
-        if ($housed->has($a->user_id)) {
-            return (int) $housed[$a->user_id] === (int) $room->room_id ? 'Already lives here' : 'Already has a room';
+        if ($housed->has($a->user_id) && $housed[$a->user_id]->contains(fn ($t) => (int) $t->room_id === (int) $room->room_id)) {
+            return 'Already lives here';
         }
 
         return $roomFull ? 'Room is full' : null;

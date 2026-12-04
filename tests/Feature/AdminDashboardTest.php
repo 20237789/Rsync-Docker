@@ -158,7 +158,7 @@ class AdminDashboardTest extends TestCase
 
         $p = Payment::firstOrFail();
         $this->actingAs($this->admin())->post(route('admin.payments.verify', $p->payment_id));
-        $this->actingAs($t)->get('/tenant/payments')->assertSee('Confirmed');   // "Verified" is shown as Confirmed
+        $this->actingAs($t)->get('/tenant/dashboard')->assertSee('Verified');
     }
 
     public function test_transactions_newest_twelve(): void

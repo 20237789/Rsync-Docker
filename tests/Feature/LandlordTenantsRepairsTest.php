@@ -208,7 +208,7 @@ class LandlordTenantsRepairsTest extends TestCase
         $n = $maria->unreadNotifications()->firstOrFail();
         $this->assertSame('Your repair request was updated', $n->data['title']);
         $this->assertSame('Nora Fernandez started work on your request "Leaking faucet in the CR".', $n->data['message']);
-        $this->assertSame(route('tenant.repairs') . '#repair-' . $req->request_id, $n->data['url']);
+        $this->assertSame(route('tenant.dashboard') . '#maintenance', $n->data['url']);
         $this->assertCount(1, $mails);
         $this->assertStringNotContainsString('Secret plumber', $mails[0]);
         $this->assertStringNotContainsString('Leaking faucet', $mails[0]);
@@ -281,6 +281,6 @@ class LandlordTenantsRepairsTest extends TestCase
 
         // During the stay: days left of the total.
         $t->update(['start_date' => '2026-11-01', 'end_date' => '2026-12-31']);
-        $this->get('/tenant/dashboard')->assertSee('31 days left')->assertDontSee('61 days left')->assertSee('Renting now');
+        $this->get('/tenant/dashboard')->assertSee('31 days left of 60')->assertSee('Renting now');
     }
 }

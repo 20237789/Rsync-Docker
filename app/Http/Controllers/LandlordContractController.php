@@ -23,6 +23,28 @@ use Illuminate\View\View;
  */
 class LandlordContractController extends Controller
 {
+    /** GET /landlord/contracts — every contract belonging to rooms owned by this landlord. */
+    public function index(Request $request): View
+    {
+        $ownerId = $request->user()->user_id;
+        $contracts = Tenancy::with(['user:user_id,name,email,profile_photo', 'room:room_id,owner_id,room_name,address'])
+            ->whereHas('room', fn ($query) => $query->where('owner_id', $ownerId))
+            ->orderByDesc('start_date')
+            ->orderByDesc('tenant_id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $all = Tenancy::whereHas('room', fn ($query) => $query->where('owner_id', $ownerId));
+        $counts = [
+            'all' => (clone $all)->count(),
+            'active' => (clone $all)->where('status', 'Active')->count(),
+            'terminated' => (clone $all)->where('status', 'Left')->count(),
+            'pending' => (clone $all)->where('status', 'Active')->whereNull('accepted_at')->count(),
+        ];
+
+        return view('landlord.contracts', compact('contracts', 'counts'));
+    }
+
     /** GET /landlord/contract — my contract template (the standard format until I save my own). */
     public function template(Request $request): View
     {
@@ -167,6 +189,10 @@ class LandlordContractController extends Controller
                 $fail('Please keep it to ' . ContractDefaults::MAX_LINES . ' lines or fewer (one item per line).');
             }
         };
+        $repairRules = [];
+        foreach (array_keys(ContractDefaults::REPAIR_TERMS) as $key) {
+            $repairRules['repair_terms.' . $key] = ['nullable', 'string', 'max:' . ContractDefaults::MAX_CHARS, $lineLimit];
+        }
 
         $data = $request->validate([
             'repairs_policy' => ['required', 'string', Rule::in(array_keys(ContractDefaults::REPAIRS))],
@@ -175,6 +201,7 @@ class LandlordContractController extends Controller
             'utilities_note' => ['nullable', 'string', 'max:255'],
             'terms' => ['nullable', 'string', 'max:' . ContractDefaults::MAX_CHARS, $lineLimit],
             'house_rules' => ['nullable', 'string', 'max:' . ContractDefaults::MAX_CHARS, $lineLimit],
+            ...$repairRules,
         ], [
             'repairs_policy.required' => 'Please choose who pays for repairs and damages.',
             'repairs_policy.in' => 'Please choose one of the options for repairs and damages.',
@@ -198,6 +225,11 @@ class LandlordContractController extends Controller
             'utilities_note' => $note !== '' ? $note : null,
             'terms' => ContractDefaults::toLines($data['terms'] ?? ''),
             'house_rules' => ContractDefaults::toLines($data['house_rules'] ?? ''),
+            'repair_terms' => collect(ContractDefaults::REPAIR_TERMS)->mapWithKeys(
+                fn ($defaults, $key) => [$key => array_key_exists($key, $data['repair_terms'] ?? [])
+                    ? ContractDefaults::toLines($data['repair_terms'][$key] ?? '')
+                    : $defaults]
+            )->all(),
         ];
     }
 
@@ -215,6 +247,7 @@ class LandlordContractController extends Controller
             'utilities_note' => filled($t['utilities_note'] ?? null) ? (string) $t['utilities_note'] : null,
             'terms' => array_values((array) ($t['terms'] ?? [])),
             'house_rules' => array_values((array) ($t['house_rules'] ?? [])),
+            'repair_terms' => $t['repair_terms'] ?? ContractDefaults::REPAIR_TERMS,
         ];
     }
 

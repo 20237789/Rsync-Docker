@@ -1,7 +1,7 @@
 // "Apply" for a room: room lists (cards and map pop-ups) and the room page.
 // Opens the Apply window (partials/apply-dialog): the tenant's answers, an optional day and time to see the room,
 // and exactly which of their details the landlord will see. The server answers {status, message, errors?}.
-// `page` holds data-apply-url and data-applications-url: the room list keeps them on its own section
+// `page` holds data-apply-url and data-dashboard-url: the room list keeps them on its own section
 // (partials/room-browse), the room page on <body>.
 
 const dlg = document.querySelector('[data-apply-dialog]');
@@ -191,7 +191,7 @@ function success() {
     $('[data-ad-done-foot]').hidden = false;
     $('[data-ad-done-text]').textContent = `${current.name} now shows in your applications. The landlord can see your details and will contact you. We will email you when they answer.`;
     const go = $('[data-ad-go]');
-    if (current.page.applicationsUrl) go.href = current.page.applicationsUrl;
+    if (current.page.dashboardUrl) go.href = current.page.dashboardUrl + '#applications';
     done.focus();
     // Then the dashboard, after a moment to read (people who prefer less motion get a button only).
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

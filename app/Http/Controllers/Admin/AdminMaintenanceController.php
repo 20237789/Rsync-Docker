@@ -23,8 +23,9 @@ class AdminMaintenanceController extends Controller
         $counts = MaintenanceRequest::toBase()->selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status');
         $total = (int) $counts->sum();
 
-        $requests = MaintenanceRequest::with(['tenant:user_id,name', 'room:room_id,room_name'])
+        $requests = MaintenanceRequest::with(['tenant:user_id,name', 'room:room_id,room_name', 'images'])
             ->orderByRaw("CASE status WHEN 'Pending' THEN 1 WHEN 'In Progress' THEN 2 ELSE 3 END")
+            ->orderByRaw("CASE severity WHEN 'Emergency' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 ELSE 4 END")
             ->orderByDesc('submitted_at')
             ->orderByDesc('request_id')
             ->paginate(self::PER_PAGE, total: $total)

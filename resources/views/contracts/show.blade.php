@@ -106,8 +106,30 @@
     </section>
 
     <section>
-        <h2>3. Repairs and damages</h2>
+        <h2>3. Repairs, maintenance, and damages</h2>
         <p class="repairs">{{ \App\Support\ContractDefaults::repairsSentence($terms['repairs_policy']) }}</p>
+        @php
+            $repairSections = [
+                'property_condition' => '3.1 Property condition at move-in',
+                'landlord_responsibilities' => '3.2 Landlord repair responsibilities',
+                'tenant_responsibilities' => '3.3 Tenant maintenance responsibilities',
+                'damage_liability' => '3.4 Tenant-caused damage and liability',
+                'repair_reporting' => '3.5 Repair reporting and handling procedure',
+                'move_out_inspection' => '3.6 Move-out inspection and damage assessment',
+            ];
+        @endphp
+        @foreach ($repairSections as $key => $heading)
+            <h3>{{ $heading }}</h3>
+            @if (! empty($terms['repair_terms'][$key]))
+                <ol class="rules">
+                    @foreach ($terms['repair_terms'][$key] as $item)
+                        <li>{{ $item }}</li>
+                    @endforeach
+                </ol>
+            @else
+                <p class="muted">No additional provision specified.</p>
+            @endif
+        @endforeach
     </section>
 
     {{-- Terms and house rules are written by the landlord (Contract page), one item per line. --}}
@@ -174,6 +196,62 @@
             <p class="waiting">Waiting for the tenant to accept.</p>
         @else
             <p class="muted">This contract was not accepted in RSYNC before it ended.</p>
+        @endif
+    </section>
+    @endif
+
+    @if (empty($preview))
+    <section class="acceptance no-print">
+        <h2>Mutual contract termination</h2>
+        @if ($contract->status === 'Left' && $contract->terminated_at)
+            <p class="accepted">This contract was formally terminated on <strong>{{ $contract->terminated_at->copy()->setTimezone('Asia/Manila')->format('F j, Y \\a\\t g:i A') }}</strong> (Philippine time).</p>
+            @if ($contract->termination_reason)
+                <p><strong>Agreed reason:</strong> {{ $contract->termination_reason }}</p>
+            @endif
+        @elseif ($contract->status === 'Active' && $contract->isAccepted())
+            <p>Both the tenant and landlord must confirm termination from this contract page. The contract remains active until both confirmations are recorded.</p>
+            <p>
+                <strong>Tenant:</strong>
+                @if ($contract->tenant_termination_confirmed_at)
+                    Confirmed on {{ $contract->tenant_termination_confirmed_at->copy()->setTimezone('Asia/Manila')->format('F j, Y g:i A') }}
+                @else
+                    Waiting for confirmation
+                @endif
+            </p>
+            <p>
+                <strong>Landlord:</strong>
+                @if ($contract->landlord_termination_confirmed_at)
+                    Confirmed on {{ $contract->landlord_termination_confirmed_at->copy()->setTimezone('Asia/Manila')->format('F j, Y g:i A') }}
+                @else
+                    Waiting for confirmation
+                @endif
+            </p>
+            @if ($terminationParty === 'tenant' && ! $contract->tenant_termination_confirmed_at)
+                <form method="POST" action="{{ route('contracts.termination.confirm', $contract->tenant_id) }}" class="accept-form">
+                    @csrf
+                    @if (! $contract->termination_reason)
+                        <label for="termination-reason">Reason for termination (optional)</label>
+                        <textarea id="termination-reason" name="reason" maxlength="1000" rows="3"></textarea>
+                    @endif
+                    <button type="submit" class="print-btn" onclick="return confirm('Confirm that you agree to terminate this contract?');">Confirm Termination</button>
+                </form>
+            @elseif ($terminationParty === 'landlord' && ! $contract->landlord_termination_confirmed_at)
+                <form method="POST" action="{{ route('contracts.termination.confirm', $contract->tenant_id) }}" class="accept-form">
+                    @csrf
+                    @if (! $contract->termination_reason)
+                        <label for="termination-reason">Reason for termination (optional)</label>
+                        <textarea id="termination-reason" name="reason" maxlength="1000" rows="3"></textarea>
+                    @endif
+                    <button type="submit" class="print-btn" onclick="return confirm('Confirm that you agree to terminate this contract?');">Confirm Termination</button>
+                </form>
+            @elseif ($terminationParty)
+                <p class="waiting">Your confirmation has been recorded. Waiting for the other party.</p>
+            @endif
+            @if ($contract->termination_reason)
+                <p><strong>Termination reason:</strong> {{ $contract->termination_reason }}</p>
+            @endif
+        @elseif ($contract->status === 'Active')
+            <p class="muted">This contract must be accepted by the tenant before either party can confirm termination.</p>
         @endif
     </section>
     @endif

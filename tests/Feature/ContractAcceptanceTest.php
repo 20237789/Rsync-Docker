@@ -216,6 +216,6 @@ class ContractAcceptanceTest extends TestCase
         $this->actingAs($tenant)->get('/tenant/dashboard')->assertSee('Review and accept your contract');
 
         $c->update(['accepted_at' => now()]);
-        $this->actingAs($tenant)->get('/tenant/dashboard')->assertDontSee('Review and accept your contract')->assertSee('You accepted the contract on');
+        $this->actingAs($tenant)->get('/tenant/dashboard')->assertDontSee('Review and accept your contract')->assertSee('Contract accepted');
     }
 }

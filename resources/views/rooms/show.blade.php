@@ -16,7 +16,7 @@
 @section('body_attrs')
 data-images='@json($images->map(fn ($img) => \App\Support\RoomPhotos::url($img->filename))->values())'
 data-apply-url="{{ route('rooms.apply') }}"
-data-applications-url="{{ route('tenant.applications') }}"
+data-dashboard-url="{{ route('tenant.dashboard') }}"
 @endsection
 
 @section('content')
@@ -108,10 +108,9 @@ data-applications-url="{{ route('tenant.applications') }}"
                 @endif
 
                     @if (auth()->user()?->role === 'tenant')
-                    @php $myRoomId = auth()->user()->tenancies()->where('status', 'Active')->value('room_id'); @endphp
-                    @if ($myRoomId !== null)
-                        {{-- Business rule: a tenant rents one room at a time. --}}
-                        <button class="cta-btn" style="background:#9ca3af;cursor:not-allowed" disabled>{{ (int) $myRoomId === $room->room_id ? 'You live here' : 'You already have a room' }}</button>
+                    @php $alreadyRentsThisRoom = auth()->user()->tenancies()->where('status', 'Active')->where('room_id', $room->room_id)->exists(); @endphp
+                    @if ($alreadyRentsThisRoom)
+                        <button class="cta-btn" style="background:#9ca3af;cursor:not-allowed" disabled>You already rent this room</button>
                     @elseif (!$full)
                         <button type="button" class="cta-btn" onclick="applyForRoom({{ $room->room_id }}, this.dataset.name, undefined, this.dataset.max)" data-name="{{ $room->room_name }}" data-max="{{ (int) $room->max_occupants }}">Apply Now</button>
                         @push('dialogs')

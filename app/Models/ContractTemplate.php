@@ -22,6 +22,7 @@ class ContractTemplate extends Model
         'utilities_note',
         'terms',
         'house_rules',
+        'repair_terms',
     ];
 
     protected function casts(): array
@@ -32,6 +33,7 @@ class ContractTemplate extends Model
             'advance_months' => 'integer',
             'terms' => 'array',
             'house_rules' => 'array',
+            'repair_terms' => 'array',
         ];
     }
 
@@ -61,6 +63,7 @@ class ContractTemplate extends Model
             'utilities_note' => $this->utilities_note,
             'terms' => $this->terms ?? [],
             'house_rules' => $this->house_rules ?? [],
+            'repair_terms' => $this->repair_terms ?? ContractDefaults::REPAIR_TERMS,
         ];
     }
 }

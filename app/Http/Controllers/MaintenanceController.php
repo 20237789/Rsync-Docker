@@ -34,8 +34,8 @@ class MaintenanceController extends Controller
         $ownRequests = fn () => MaintenanceRequest::whereHas(
             'room', fn ($q) => $q->where('owner_id', $request->user()->user_id)
         );
-        $columns = ['request_id', 'tenant_id', 'room_id', 'description', 'status', 'submitted_at', 'resolved_at', 'landlord_note'];
-        $with = ['room:room_id,room_name', 'tenant:user_id,name,contact_number'];
+        $columns = ['request_id', 'tenant_id', 'room_id', 'description', 'severity', 'status', 'submitted_at', 'resolved_at', 'landlord_note'];
+        $with = ['room:room_id,owner_id,room_name', 'tenant:user_id,name,contact_number', 'images'];
 
         // ?status=... picks the column shown first on phones (old filter links keep working).
         $filter = in_array($request->query('status'), self::FILTERS, true) ? $request->query('status') : null;
@@ -44,6 +44,12 @@ class MaintenanceController extends Controller
         // New and In progress: all of them, oldest first (the longest wait on top).
         $open = $ownRequests()->with($with)
             ->whereIn('status', ['Pending', 'In Progress'])
+            ->orderByRaw("CASE severity
+                WHEN 'Emergency' THEN 1
+                WHEN 'Urgent' THEN 2
+                WHEN 'Routine' THEN 3
+                WHEN 'Minor / Cosmetic' THEN 4
+                ELSE 5 END")
             ->orderBy('submitted_at')->orderBy('request_id')
             ->get($columns);
         // Done: the newest few, or all with "Show older".

@@ -18,7 +18,6 @@ data-url-delete-room="{{ route('landlord.rooms.delete') }}"
 data-url-room-images="{{ route('landlord.rooms.images') }}"
 data-url-delete-image="{{ route('landlord.rooms.images.delete') }}"
 data-url-assign="{{ route('landlord.tenants.assign') }}"
-data-url-remove="{{ route('landlord.tenants.remove') }}"
 data-url-room-tenants="{{ route('landlord.rooms.tenants') }}"
 data-url-applicants="{{ route('landlord.rooms.applicants') }}"
 data-url-verify="{{ route('landlord.applications.verify') }}"
@@ -160,7 +159,6 @@ data-url-viewing-propose="{{ route('landlord.applications.viewing.propose') }}"
                     @foreach ($rTen as $t)
                         <li class="trow">
                             <div><strong>{{ $t->user?->name ?? 'Unknown' }}</strong><span>{{ $dates($t->start_date, $t->end_date) }}</span></div>
-                            <button type="button" class="btn btn-line btn-sm" data-move-out="{{ $t->tenant_id }}" data-who="{{ $t->user?->name ?? 'this tenant' }}" data-room-name="{{ $row->room_name }}">Move out<span class="sr"> {{ $t->user?->name }}</span></button>
                         </li>
                     @endforeach
                     </ul>

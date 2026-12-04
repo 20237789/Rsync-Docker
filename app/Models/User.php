@@ -216,7 +216,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Tenancy::class, 'user_id', 'user_id');
     }
 
-    /** The room this user currently rents (an Active contract), or null. A tenant rents one room at a time. */
+    /** First active rental contract, retained for legacy callers that expect a single result. */
     public function activeTenancy(): ?Tenancy
     {
         return $this->tenancies()->where('status', 'Active')->with('room:room_id,room_name')->first();

@@ -105,7 +105,9 @@ $$('[data-move-out]').forEach(btn => btn.addEventListener('click', () => {
     const d = btn.dataset;
     const box = btn.closest('[data-more]');
     closeMenu(false);
-    job = { id: d.moveOut };
+    const reason = window.prompt(`Reason for ending ${d.who}'s contract for ${d.roomName}:`, 'Terminated by landlord');
+    if (reason === null) return;
+    job = { id: d.moveOut, reason };
     $('#confirm-title').textContent = `Move out ${d.who}?`;
     $('#confirm-body').textContent = `${d.who}'s contract for ${d.roomName} ends today and their space opens up for someone new. Their account stays, and you can still read your messages.`;
     confirmGo.textContent = 'Move out';
@@ -122,7 +124,7 @@ confirmGo?.addEventListener('click', async () => {
     if (!job) return;
     confirmGo.disabled = true;
     confirmGo.textContent = 'Working…';
-    const res = await post(page.urlRemove, { tenant_id: job.id });
+    const res = await post(page.urlRemove, { tenant_id: job.id, reason: job.reason });
     if (res.status === 'removed' || res.status === 'success') {
         location.reload();
         return;

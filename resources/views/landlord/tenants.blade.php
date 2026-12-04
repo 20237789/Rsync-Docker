@@ -11,7 +11,6 @@
 @endsection
 
 @section('body_attrs')
-data-url-remove="{{ route('landlord.tenants.remove') }}"
 @endsection
 
 @php
@@ -136,7 +135,6 @@ data-url-remove="{{ route('landlord.tenants.remove') }}"
                                     <a href="mailto:{{ $u->email }}"><i class="bx bx-envelope" aria-hidden="true"></i>Email {{ $first }}</a>
                                 @endif
                                 <hr>
-                                <button type="button" class="danger" data-move-out="{{ $id }}" data-who="{{ $name }}" data-room-name="{{ $room->room_name }}"><i class="bx bx-log-out" aria-hidden="true"></i>Move out</button>
                             </div>
                         </div>
                     </div>
